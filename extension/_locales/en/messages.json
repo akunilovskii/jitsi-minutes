@@ -1,0 +1,5 @@
+{
+    "description": {
+        "message": "Transcribe Jitsi meetings by speaker with OpenAI, schedule in Google Calendar and send meeting minutes via Gmail."
+    }
+}

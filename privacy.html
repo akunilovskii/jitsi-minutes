@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Jitsi Minutes | Privacy</title>
+<style>
+body{max-width:46rem;margin:3rem auto;padding:0 1.2rem;font:17px/1.6 system-ui;color:#202027}
+h1,h2{line-height:1.25}h2{margin-top:1.5em;font-size:1.2em}a{color:#ac1329}
+</style>
+<h1>Jitsi Minutes privacy policy</h1>
+<p>Jitsi Minutes is an independent Chrome extension. It works on meet.jit.si and meet.ffmuc.net. The developer does not operate a server that receives your recordings or meeting data.</p>
+<h2>Recording a meeting</h2>
+<p>Ask everyone for consent to recording and processing by OpenAI, including people who join later. The extension does not notify guests. When you start recording, it stores audio segments, participant names, connection identifiers, available email addresses, the room link and timing information in your local Chrome profile.</p>
+<h2>Transcription and minutes</h2>
+<p>When you choose to process a meeting, the extension sends audio to OpenAI for transcription. It sends the transcript, timestamps, speaker names, connection identifiers and your instructions to OpenAI to write the minutes. The guest address list is excluded. Anything people say or include in their display names or instructions may be shared with OpenAI. See <a href="https://developers.openai.com/api/docs/guides/your-data">OpenAI’s API data controls</a>.</p>
+<p>Chrome holds your OpenAI API key for the session. You can save a password-encrypted copy in this Chrome profile. The extension sends the key only to OpenAI. Choose Forget key to remove the saved copy and lock access.</p>
+<h2>Google account and email</h2>
+<p>The extension uses your Chrome profile email and account identifier to select the Google account. Scheduling opens a Google Calendar draft with the meeting title, Jitsi link and optional time. You decide whether to save the event and invite guests.</p>
+<p>With your permission, Jitsi Minutes reads events in your primary calendar to match meetings by room and time, retrieve the last title and suggest recipients. It checks event details and attendee information locally. It does not send Calendar guest lists to OpenAI. The Gmail permission allows sending, without reading your inbox. When you confirm sending, Gmail receives your message and the selected Bcc addresses. Opening a draft in a separate email app shares draft details with that app. Copying text places it on your clipboard.</p>
+<p>Jitsi Minutes uses Google data only for these features. It does not sell data or use it for advertising. Its use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
+<h2>Retention and removal</h2>
+<p>After each successful transcription the extension deletes the corresponding local audio. It removes the intermediate transcript once it saves the minutes. Unfinished recordings and drafts can remain indefinitely. Use the delete or clear action in the queue to remove the meeting from Chrome. Removing the extension clears its local settings, including the last meeting title and link, language, saved instructions and encrypted key. This does not delete events, sent messages or data held by external providers. You can revoke access in your <a href="https://myaccount.google.com/connections">Google account</a>.</p>
+<p>For privacy questions, contact aleksandr.kunilovskii@gmail.com.</p>
+</html>
