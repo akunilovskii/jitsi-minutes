@@ -2,6 +2,8 @@
 
 A Chrome extension that records Jitsi meetings and drafts minutes in English or Russian. Guests join with a normal meeting link. Only the host needs the extension.
 
+[Install Jitsi Minutes from the Chrome Web Store](https://chromewebstore.google.com/detail/jitsi-minutes/bheibjhmgmlhalbjhkampgnlbkkhdlgb)
+
 ## First meeting
 
 1. Open the extension and enter your own OpenAI API key. API usage is billed to your OpenAI project.
@@ -14,11 +16,23 @@ Google access is optional. The extension reads your primary calendar to match th
 
 [Privacy policy](https://akunilovskii.github.io/jitsi-minutes/privacy.html) · [Project website](https://akunilovskii.github.io/jitsi-minutes/)
 
+## Models and instructions
+
+Version 0.9.3 uses GPT-6.1 Terra for meeting recaps by default. You can also choose Luna, Sol, Astra or an older model. Speech recognition has its own setting. Automatic switching tries a compatible replacement only when OpenAI returns HTTP 404 with model_not_found. The extension saves the first working choice. Prices can differ.
+
+A friendly conversation gets a short note. For work meetings, the recap lists decisions and tasks with names and dates only when people mention them. You can edit the instructions and save them in Chrome. To follow the interface language again, restore the default instructions and save.
+
 ## Run from source
 
 Open chrome://extensions, turn on Developer mode, click Load unpacked and select the extension folder. No build step is required. Reload any meeting tabs you already had open.
 
 For Google integration in a local build, enable Gmail API and Google Calendar API in your own Google Cloud project. Configure the OAuth consent screen with the scopes in extension/manifest.json. Add your test account if the project is in Testing. Create a Chrome Extension OAuth client for the ID shown in chrome://extensions. Replace the placeholder client_id in the manifest and reload the extension. Keep API keys out of source control.
+
+## Packaging for the Chrome Web Store
+
+Use the existing store listing for updates. Set the next version in the manifest. For packaging, use a separate copy of the extension with the Chrome Extension OAuth client ID for the published listing from Google Cloud. Put manifest.json at the root of the ZIP. Keep the placeholder in Git and never include a client secret or an OpenAI key.
+
+The project website is served by GitHub Pages from the main branch. Keep the verification meta tag in the page head.
 
 ## Tests
 

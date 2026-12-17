@@ -42,6 +42,7 @@ test('Send one Bcc-only message through Gmail with combined Google access', asyn
         assert.equal(options.headers.Authorization, 'Bearer example');
         const raw = Buffer.from(JSON.parse(options.body).raw, 'base64url').toString();
         const [headers, body] = raw.split('\r\n\r\n');
+        assert.doesNotMatch(headers, /^(?:To|Cc):/im);
         assert.ok(headers.includes('Bcc: a@example.org,\r\n b@example.org'));
         assert.equal(Buffer.from(body, 'base64').toString(), 'Итог встречи');
         return Response.json({ id: 'accepted' });

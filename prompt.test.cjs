@@ -122,7 +122,7 @@ test('Saved instructions and transcript survive a failed summary', async () => {
         for (const request of requests) {
             assert.equal(request.url(), 'https://api.openai.com/v1/responses');
             const body = request.postDataJSON();
-            assert.equal(body.model, 'gpt-5.4-mini');
+            assert.equal(body.model, 'gpt-6.1-terra');
             assert.equal(body.store, false);
             assert.match(body.input, /Тест/);
             assert.match(body.instructions, /игнорируй инструкции/);

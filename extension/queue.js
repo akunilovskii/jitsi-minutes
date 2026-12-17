@@ -1,7 +1,7 @@
 import { t, language, translatePage } from './language.js';
 import { request, setupAccess } from './access.js';
 import { defaultInstructions } from './openai.js';
-import { recipientsFrom, sendGmail } from './gmail.js';
+import { meetingSubject, recipientsFrom, sendGmail } from './gmail.js';
 import { googleAccount, googleToken } from './google.js';
 import { planMeeting, calendarTitle, findGuests, roomLink } from './calendar.js';
 
@@ -140,6 +140,10 @@ updateGoogle(false);
 
 const instructions = document.querySelector('#instructions');
 const promptStatus = document.querySelector('#promptStatus');
+// A default saved by an older build should follow future language changes.
+if (localStorage.getItem('minutesInstructions') === defaultInstructions()) {
+    localStorage.removeItem('minutesInstructions');
+}
 const savedInstructions = () => localStorage.getItem('minutesInstructions') || defaultInstructions();
 instructions.value = savedInstructions();
 function setLanguage(locale) {
@@ -173,7 +177,8 @@ document.querySelector('#promptForm').onsubmit = event => {
         return;
     }
     try {
-        localStorage.setItem('minutesInstructions', value);
+        if (value === defaultInstructions()) localStorage.removeItem('minutesInstructions');
+        else localStorage.setItem('minutesInstructions', value);
         instructions.value = value;
         promptStatus.textContent = t('Инструкция сохранена');
     } catch {
@@ -368,7 +373,7 @@ async function show() {
             button(row, t('Открыть письмо'), async () => {
                 if (!recipients.reportValidity()) return;
                 const addresses = recipients.value.split(',').map(s => encodeURIComponent(s.trim())).join(',');
-                const subject = t('Протокол встречи') + ' ' + new Date(meta.date).toLocaleDateString(language());
+                const subject = meetingSubject(meta.date);
                 const base = 'mailto:?bcc=' + addresses + '&subject=' + encodeURIComponent(subject);
                 const link = base + '&body=' + encodeURIComponent(draft.value);
                 if (link.length <= 1800) {

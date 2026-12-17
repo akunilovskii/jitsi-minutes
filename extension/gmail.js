@@ -18,11 +18,14 @@ function base64(text) {
     return btoa(binary);
 }
 
+export function meetingSubject(date) {
+    return t('Итоги встречи') + ' ' + new Date(date).toLocaleDateString(language());
+}
+
 export function messageFor(emails, date, text) {
     if (!text.trim()) throw Error(t('Письмо пустое'));
-    const subject = t('Протокол встречи') + ' ' + new Date(date).toLocaleDateString(language());
+    const subject = meetingSubject(date);
     const message = [
-        'To: undisclosed-recipients:;',
         'Bcc: ' + recipientsFrom(emails.join(',')).join(',\r\n '),
         'Subject: =?UTF-8?B?' + base64(subject) + '?=',
         'MIME-Version: 1.0',

@@ -44,11 +44,13 @@
 <details id="models"><summary><svg viewBox="0 0 24 24"><path d="M3 7h5m4 0h9M3 17h10m4 0h4"/><circle cx="10" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg><span>Модели OpenAI<small id="modelHint"></small></span></summary>
 <label>Распознавание речи<select id="audioModel"></select></label>
 <label>Составление протокола<select id="minutesModel"></select></label>
+<p>Terra подходит для обычных встреч. Luna экономнее. Для сложных обсуждений можно выбрать Sol или Astra.</p>
 <label><input type="checkbox" id="automatic"> Заменять недоступную модель</label>
 <p>Если OpenAI отключит модель, расширение попробует совместимую и сохранит удачный выбор. Цена может отличаться.</p>
 </details>
 <output id="replacement" role="status"></output>
 <details id="prompt"><summary><svg viewBox="0 0 24 24"><path d="M14 3H5v18h14V8l-5-5v5h5M9 12h6m-6 4h4"/></svg><span>Инструкция для протокола<small>Язык, структура и стиль</small></span></summary>
+<p>По умолчанию для дружеской беседы получится короткое письмо. Для рабочей встречи появятся только те решения и задачи, которые действительно обсуждали.</p>
 <p>Задай язык, стиль и структуру письма. Инструкция сохраняется в этом профиле Chrome и отправляется в OpenAI вместе со стенограммой. Готовые письма не изменятся.</p>
 <form id="promptForm">
 <label>Как составить протокол<textarea id="instructions" rows="8" required></textarea></label>
