@@ -1,0 +1,67 @@
+name: Chrome Web Store
+on:
+  schedule:
+    - cron: '0 9 * * 6'
+      timezone: America/New_York
+  workflow_dispatch:
+
+permissions: {}
+concurrency:
+  group: jitsi-chrome-store
+  cancel-in-progress: false
+
+jobs:
+  test:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - run: node --test calendar.test.mjs google.test.mjs gmail.test.mjs models.test.mjs
+      - run: python3 -B -m unittest discover -s .github/scripts -p 'test_*.py'
+
+  publish:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      version: ${{ steps.store.outputs.version }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: auth
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3
+        with:
+          workload_identity_provider: projects/397087022498/locations/global/workloadIdentityPools/jitsi-store/providers/github
+          service_account: jitsi-store@jitsi-probe.iam.gserviceaccount.com
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/chromewebstore
+          create_credentials_file: false
+          export_environment_variables: false
+      - id: store
+        name: Compare package and submit changed versions on Saturdays
+        env:
+          STORE_TOKEN: ${{ steps.auth.outputs.access_token }}
+          CLIENT_ID: ${{ secrets.JITSI_OAUTH_CLIENT_ID }}
+        run: python3 -B .github/scripts/chrome_store.py
+
+  record:
+    needs: publish
+    if: github.event_name == 'schedule' && needs.publish.outputs.version != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Mark the source submitted to Google
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.publish.outputs.version }}
+        run: gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/cws-submitted/$VERSION" -f sha="$GITHUB_SHA"
