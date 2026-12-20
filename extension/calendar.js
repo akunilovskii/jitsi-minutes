@@ -10,7 +10,7 @@ const transliteration = {
     і:'i', ї:'yi', є:'ye', ґ:'g', ў:'u'
 };
 
-export function roomLink(title, { start = '', suffix = '' } = {}) {
+export function roomLink(title, { start = '', suffix = '', includeDate = true } = {}) {
     const words = (title.trim() || defaultTitle).replace(/[а-яёіїєґў]/gi, letter => {
         const latin = transliteration[letter.toLowerCase()];
         return letter === letter.toUpperCase() ? latin.charAt(0).toUpperCase() + latin.slice(1) : latin;
@@ -18,7 +18,7 @@ export function roomLink(title, { start = '', suffix = '' } = {}) {
     if (!words) throw Error(t('Добавь в название буквы латиницы, кириллицы или цифры.'));
     const name = words.map(word => word[0].toUpperCase() + word.slice(1)).join('');
     if (name.length > 120) throw Error(t('Сократи название для ссылки Jitsi.'));
-    return 'https://meet.jit.si/' + [name, start.slice(0, 10), suffix].filter(Boolean).join('-');
+    return 'https://meet.jit.si/' + [name, includeDate ? start.slice(0, 10) : '', suffix].filter(Boolean).join('-');
 }
 
 export async function planMeeting(title = defaultTitle, options = {}) {
@@ -36,7 +36,7 @@ export async function planMeeting(title = defaultTitle, options = {}) {
         params.set('dates', compact(start) + '/' + compact(new Date(start.getTime() + 90 * 60000)));
     }
     await chrome.tabs.create({ url: 'https://calendar.google.com/calendar/render?' + params });
-    return { room, title, start: options.start || '', suffix: options.suffix || '' };
+    return { room, title, start: options.start || '', suffix: options.suffix || '', includeDate: options.includeDate ?? Boolean(options.start) };
 }
 
 function roomKey(value) {

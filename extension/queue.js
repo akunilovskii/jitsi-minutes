@@ -16,7 +16,12 @@ await setupAccess();
 
 const account = document.querySelector('#account');
 const profile = await profileAccount().catch(() => null);
-document.querySelector('#profileEmail').textContent = profile?.email || t('Нет подключения');
+account.onclick = () => {
+    const settings = document.querySelector('#googleSettings');
+    settings.open = true;
+    settings.querySelector('summary').focus();
+    settings.scrollIntoView({ block: 'nearest' });
+};
 const titleField = document.querySelector('#meetingTitle');
 const wave = document.createElement('span');
 wave.className = 'wave';
@@ -30,18 +35,22 @@ document.querySelector('.planner h2').append(wave);
 const plan = document.querySelector('#plan');
 const dateOption = document.querySelector('#addDate');
 const randomOption = document.querySelector('#addRandom');
-const start = document.querySelector('#meetingStart');
+const meetingDate = document.querySelector('#meetingDate');
+const meetingTime = document.querySelector('#meetingTime');
 const preview = document.querySelector('#roomLink');
 const copy = document.querySelector('#copyRoom');
 const planStatus = document.querySelector('#planStatus');
 let suffix = '';
 let savedRoom = '';
-const linkOptions = () => ({ start: dateOption.checked ? start.value : '', suffix, savedRoom });
+const linkOptions = () => ({
+    start: meetingDate.value + 'T' + meetingTime.value,
+    includeDate: dateOption.checked, suffix, savedRoom
+});
 function updatePreview() {
     planStatus.textContent = '';
     try {
         if (!titleField.value.trim()) throw Error(t('Введи название для ссылки Jitsi'));
-        if (dateOption.checked && !start.validity.valid) throw Error(t('Выбери дату и время встречи.'));
+        if (!meetingDate.validity.valid || !meetingTime.validity.valid) throw Error(t('Выбери дату и время встречи.'));
         preview.textContent = savedRoom || roomLink(titleField.value, linkOptions());
         copy.disabled = plan.disabled = false;
     } catch (error) {
@@ -49,16 +58,12 @@ function updatePreview() {
         copy.disabled = plan.disabled = true;
     }
 }
-dateOption.onchange = () => {
-    start.parentElement.hidden = !dateOption.checked;
-    if (dateOption.checked && !start.value) {
-        const next = new Date();
-        next.setHours(next.getHours() + 1, 0, 0, 0);
-        start.value = new Date(next.getTime() - next.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-    }
-    editPlan();
+dateOption.onchange = editPlan;
+meetingDate.oninput = meetingTime.oninput = event => {
+    edited = true;
+    if (event.target === meetingDate && dateOption.checked) savedRoom = '';
+    updatePreview();
 };
-start.oninput = editPlan;
 const randomSuffix = () => crypto.randomUUID().slice(0, 8);
 randomOption.onchange = () => {
     suffix = randomOption.checked ? randomSuffix() : '';
@@ -85,9 +90,12 @@ function editPlan() {
 function restorePlan(meeting) {
     titleField.value = meeting?.title || '';
     savedRoom = meeting?.room || '';
-    start.value = meeting?.start || '';
-    dateOption.checked = Boolean(start.value);
-    start.parentElement.hidden = !dateOption.checked;
+    const next = new Date();
+    next.setHours(next.getHours() + 1, 0, 0, 0);
+    const localStart = meeting?.start || new Date(next.getTime() - next.getTimezoneOffset() * 60000).toISOString();
+    meetingDate.value = localStart.slice(0, 10);
+    meetingTime.value = localStart.slice(11, 16);
+    dateOption.checked = meeting?.includeDate ?? Boolean(meeting?.start);
     suffix = meeting?.suffix || '';
     randomOption.checked = Boolean(suffix);
     edited = false;
@@ -175,6 +183,8 @@ function showCalendars(items) {
 function showAccounts() {
     const selected = activeAccount();
     enableCalendars.hidden = !selected || canListCalendars();
+    account.hidden = !selected;
+    switchGoogle.hidden = !selected;
     account.textContent = selected?.email || '';
     activeEmail.textContent = selected?.email || t('Нет подключения');
     googleHint.textContent = selected?.email || t('Проверить доступ');
@@ -470,8 +480,14 @@ async function show() {
     const keys = await store.getKeys();
     const sessions = await store.get(keys.filter(key => !key.includes(':')));
     main.replaceChildren();
-    main.classList.toggle('empty', !Object.keys(sessions).length);
-    if (!Object.keys(sessions).length) main.textContent = t('Очередь пуста');
+    const count = Object.keys(sessions).length;
+    document.querySelector('#count').textContent = count;
+    main.classList.toggle('empty', !count);
+    if (!count) {
+        const heading = document.createElement('strong');
+        heading.textContent = t('Записей пока нет');
+        main.append(heading, t('Начни запись в Jitsi. После встречи она появится здесь.'));
+    }
     for (const [id, meta] of Object.entries(sessions).sort((a, b) => b[1].date - a[1].date)) {
         const row = document.createElement('article');
         const title = document.createElement('strong');

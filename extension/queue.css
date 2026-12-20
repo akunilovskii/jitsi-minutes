@@ -11,34 +11,38 @@
 body, h1, h2 { margin: 0 }
 body { font: inherit }
 header { background: white; border-bottom: 1px solid var(--line) }
-.bar, .layout { width: min(1060px, 94%); margin: auto }
+.bar, .layout { margin: 0 24px }
 .bar, h1, summary, .choices, .choices label, .link, #plan { display: flex; align-items: center; gap: 10px }
-.bar { min-height: 76px; justify-content: space-between }
-h1 { font-size: 24px; letter-spacing: -1px }
+.bar { min-height: 60px }
+h1 { margin-right: auto; font-size: 20px; letter-spacing: -1px }
 h2 { font-size: 21px; letter-spacing: -.6px; font-weight: 650 }
-.layout { display: grid; grid-template-columns: minmax(0, 7fr) minmax(355px, 5fr); gap: 26px; align-items: start; padding: 36px 0 }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 344px; gap: 24px; align-items: start; padding: 24px 0 }
 .planner, aside, article, main.empty {
     background: #fff;
     border: 1px solid var(--line);
     border-radius: 18px;
-    padding: 26px;
+    padding: 20px;
     box-shadow: 0 3px 8px #27221c04;
 }
-.planner h2 { display: flex; align-items: center; justify-content: space-between; font-size: 26px; margin-bottom: 22px }
+.planner h2 { display: flex; align-items: center; justify-content: space-between; font-size: 22px; margin-bottom: 12px }
 .wave { display: flex; align-items: center; gap: 4px; height: 42px; mask-image: linear-gradient(90deg,transparent,#000 75%,#0003) }
 .wave i { width: 3px; border-radius: 3px; background: #ee4158 }
 input, button, textarea { font: inherit; accent-color: var(--red) }
 input:not([type=checkbox]), textarea {
-    display: block; width: 100%; margin: 7px 0 14px; padding: 11px 13px;
+    display: block; width: 100%; margin: 5px 0 12px; padding: 8px 10px;
     color: #202027; background: white; border: 1px solid #d5d5d9;
     border-radius: 9px; font-size: 15px; font-weight: 400; resize: vertical;
 }
 input[type=checkbox] { width: 17px; height: 17px; margin: 0; vertical-align: middle; cursor: pointer }
 .field { font-size: 14px; font-weight: 600 }
-#meetingTitle { font-size: 17px }
-.choices { flex-wrap: wrap; gap: 10px 24px; margin: 18px 0 22px; font-size: 14px }
+.fields { display: grid; grid-template-columns: minmax(0, 1fr) 152px 130px; gap: 12px; max-width: 760px }
+.fields input { height: 38px; min-width: 0 }
+.fields label { min-width: 0 }
+.actions { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 14px }
+.actions output:not(:empty) { order: 1; width: 100%; margin: 0 }
+.choices { flex-wrap: wrap; gap: 10px 24px; margin: 2px 0 16px; font-size: 14px }
 .choices label, summary { cursor: pointer }
-.link { background: #f6f5f3; border-radius: 10px; padding: 6px 8px 6px 15px; color: #44454c; font-size: 14px }
+.link { flex: 1 1 235px; min-width: 0; color: #44454c; font-size: 14px }
 #roomLink { flex: 1; overflow-wrap: anywhere; user-select: all }
 svg { width: 20px; height: 20px; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; fill: none; flex: none }
 button { cursor: pointer; padding: 10px 15px; background: var(--red); color: white; border: 0; border-radius: 9px; font-weight: 600 }
@@ -47,28 +51,39 @@ button:disabled { opacity: .55; cursor: default }
 :focus-visible { outline: 3px solid #df344f66; outline-offset: 2px }
 #copyRoom { display: grid; place-items: center; background: transparent; color: inherit; padding: 9px }
 #copyRoom:hover, button.secondary:hover { background: #eae9e7 }
-#plan { width: 100%; justify-content: center; margin-top: 18px; min-height: 48px }
+#plan { margin-left: auto; min-height: 38px; padding: 8px 14px }
 button.secondary { color: #393b41; background: #f5f5f4 }
 aside h2 { margin-bottom: 6px }
-details + details { border-top: 1px solid var(--line) }
+details ~ details { border-top: 1px solid var(--line) }
 details[open] { padding-bottom: 16px }
-summary { list-style: none; gap: 14px; padding: 19px 0; font-weight: 600 }
-summary svg { box-sizing: content-box; background: #f6f5f3; padding: 10px; border-radius: 12px }
-summary::after { content: ""; margin: 0 4px 4px auto; border: solid #76767d; border-width: 0 1.6px 1.6px 0; width: 7px; height: 7px; transform: rotate(45deg); flex: none }
-details[open] summary::after { transform: rotate(225deg) }
+summary { list-style: none; gap: 12px; padding: 12px 0; font-weight: 600 }
+summary svg { color: #644949 }
+summary::after { content: ""; margin: 0 4px 4px auto; border: solid #76767d; border-width: 0 1.6px 1.6px 0; width: 7px; height: 7px; transform: rotate(-45deg); flex: none }
+details[open] > summary::after { transform: rotate(45deg) }
 summary small { display: block; font-size: 13px; font-weight: 400; color: var(--muted); margin-top: 3px }
 small.ready { color: #167348 }
 small.ready::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #209e65; margin: 0 7px 1px 0 }
 p, output, main.empty { display: block; color: var(--muted); font-size: 14px; overflow-wrap: anywhere; margin: 8px 0 }
-#account { text-align: right }
+#account { background: white; color: inherit; border: 1px solid var(--line); padding: 6px 12px; border-radius: 24px; font-size: 14px; font-weight: 500; max-width: 34%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+#account::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: #167348 }
+#account:hover { background: #f6f5f3 }
+#googleSettings[open] #googleHint { display: none }
+.identity { display: flex; align-items: center; justify-content: space-between; gap: 4px; margin-bottom: 10px; font-size: 13px }
+#switchGoogle { background: transparent; color: var(--red); padding: 5px; margin: 0; flex: none; font-size: 13px }
+#switchGoogle:hover { text-decoration: underline }
+#activeEmail { font-size: 14px }
+#count { font-size: 13px; background: #eee; padding: 2px 7px; border-radius: 14px; vertical-align: middle }
 #googleSettings { overflow-wrap: anywhere }
 #googleSettings summary span { min-width: 0 }
 #googleSettings button { max-width: 100%; overflow-wrap: anywhere }
+.connectionHelp summary { font-size: 13px; color: var(--muted); padding-bottom: 0 }
+.connectionHelp[open] { padding-bottom: 0 }
 #otherAccounts button { display: block; text-align: left }
 #calendarFilter { font: inherit; width: 100%; padding: 9px; border: 1px solid #ccc; border-radius: 8px; background: white }
 .queue { margin-top: 30px }
 .queue h2 { margin-bottom: 14px }
-main.empty { text-align: center; border-style: dashed; padding: 30px }
+main.empty { text-align: center; padding: 40px 20px }
+main.empty strong { display: block; color: #1a1c1b; font-size: 17px; margin-bottom: 5px }
 article { margin: 12px 0; padding: 20px; overflow-wrap: anywhere }
 article strong { display: block; font-size: 16px; margin-bottom: 10px }
 article button, details button { margin: 5px 5px 5px 0; font-size: 14px }
@@ -77,9 +92,9 @@ article button:last-child:hover { background: #fff0f1 }
 article div button.secondary { display: block; text-align: left; overflow-wrap: anywhere; max-width: 100% }
 article label { display: inline-block; margin: 4px 0 }
 .queue > p { font-size: 13px; margin-top: 14px }
-@media (max-width: 840px) {
+@media (max-width: 940px) {
     .layout { grid-template-columns: minmax(0,1fr); padding-top: 18px }
-    .layout, .bar { width: min(620px, 93%) }
+    .layout, .bar { margin: 0 16px }
     .planner, aside, article { padding: 18px }
     .bar { min-height: 66px }
     #account { font-size: 12px }
@@ -91,7 +106,7 @@ article label { display: inline-block; margin: 4px 0 }
 .languages { display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: #f4f3f1 }
 .languages button { background: transparent; color: #58595d; font-size: 13px; padding: 6px 11px; border-radius: 7px }
 .languages button[aria-pressed=true] { color: var(--red); background: white; box-shadow: 0 1px 4px #3423221a }
-#account { margin-left: auto; margin-right: 10px }
+
 select { display: block; width: 100%; margin: 6px 0 14px; padding: 10px; font: inherit; background: white; border: 1px solid var(--line); border-radius: 9px }
 #showHelp { padding: 8px 12px; font-size: 14px }
 dialog { width: min(600px,94vw); max-height: 88vh; border-radius: 18px; padding: 24px; border: none; color: inherit }
@@ -104,6 +119,10 @@ dialog li::marker { color: var(--red); font-weight: 700 }
 @media (max-width: 405px) { .bar h1 { width: 100% } }
 @media (max-width: 610px) {
     .bar { flex-wrap: wrap; padding: 12px 0; gap: 6px }
-    #account { order: 3; width: 100%; margin: 0; text-align: left }
+    #account { order: 3; max-width: 100% }
+    .fields { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 8px }
+    .fields label:first-child { grid-column: 1 / -1 }
+    .planner, aside, article { padding: 14px }
+    .fields input { padding: 6px; font-size: 14px }
     h1 { font-size: 20px }
 }

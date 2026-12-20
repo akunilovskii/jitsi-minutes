@@ -34,7 +34,7 @@ test('Saved instructions and transcript survive a failed summary', async () => {
         await page.click('[data-lang=en]');
         await room.getByText('Record', { exact: true }).waitFor();
         await page.reload();
-        assert.equal(await page.locator('#plan').innerText(), 'Schedule meeting');
+        assert.equal(await page.locator('#plan').innerText(), 'Schedule');
         await page.getByRole('button', { name: 'Help', exact: true }).click();
         assert.equal(await page.locator('dialog li:visible').count(), 7);
         await page.keyboard.press('Escape');
@@ -75,7 +75,8 @@ test('Saved instructions and transcript survive a failed summary', async () => {
         const preview = page.locator('#roomLink');
         assert.equal(await preview.textContent(), 'https://meet.jit.si/PlanKomandy');
         await page.check('#addDate');
-        await page.fill('#meetingStart', '2027-06-19T23:30');
+        await page.fill('#meetingDate', '2027-06-19');
+        await page.fill('#meetingTime', '23:30');
         await page.check('#addRandom');
         const expected = await preview.textContent();
         assert.match(expected, /PlanKomandy-2027-06-19-[0-9a-f]{8}$/);
@@ -112,7 +113,8 @@ test('Saved instructions and transcript survive a failed summary', async () => {
         assert.equal(await preview.textContent(), expected);
         assert.equal(await page.isChecked('#addRandom'), true);
         assert.equal(await page.isChecked('#addDate'), true);
-        assert.equal(await page.inputValue('#meetingStart'), '2027-06-19T23:30');
+        assert.equal(await page.inputValue('#meetingDate'), '2027-06-19');
+        assert.equal(await page.inputValue('#meetingTime'), '23:30');
         const editor = page.locator('#instructions');
         const custom = 'Только решения и сроки';
         const processButton = page.getByText('Обработать через OpenAI', { exact: true });

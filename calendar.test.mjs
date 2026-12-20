@@ -20,6 +20,7 @@ test('Build a stable readable room with independent date and random options', ()
     const base = 'https://meet.jit.si/SovetDirektorov';
     const start = '2027-01-04T23:30';
     assert.equal(roomLink(title), base);
+    assert.equal(roomLink(title, { start, includeDate: false }), base);
     assert.equal(roomLink(title, { start }), base + '-2027-01-04');
     assert.equal(roomLink(title, { suffix: 'abc123' }), base + '-abc123');
     assert.equal(roomLink(title, { start, suffix: 'abc123' }), base + '-2027-01-04-abc123');
@@ -43,6 +44,9 @@ test('Reuse the Jitsi room by default when planning another meeting', async () =
     };
     await planMeeting(' План A & B ');
     await planMeeting(' План A & B ');
+    const scheduled = await planMeeting(' План A & B ', { start: '2027-06-19T23:30', includeDate: false });
+    assert.equal(scheduled.includeDate, false);
+    assert.equal(scheduled.start, '2027-06-19T23:30');
     assert.equal(rooms.size, 1);
 });
 
