@@ -32,7 +32,7 @@ For Google integration in a local build, enable Gmail API and Google Calendar AP
 
 ## Weekly Chrome Web Store releases
 
-The Chrome Web Store workflow runs on Saturdays at 09:00 in America/New_York. It tests the main branch and compares the tracked extension files with the last cws-submitted tag. Changes to documentation, tests or automation alone do not trigger a submission. A manual workflow run checks access and packaging without uploading.
+The Chrome Web Store workflow runs on Saturdays at 09:00 in America/New_York. It tests the main branch and compares the tracked extension files with the last cws-submitted tag. Changes to documentation, tests or automation alone do not trigger a submission. A manual workflow run checks access and packaging by default. Enter the exact candidate version in submit_version to submit a changed build immediately with the same store checks.
 
 The workflow uses a higher manifest version if one is set. Otherwise it increments the last component of the previous submission's version in the ZIP. GitHub Actions supplies the store OAuth client ID from JITSI_OAUTH_CLIENT_ID. Keep the placeholder in Git. A short-lived Google access token comes from Workload Identity Federation for this workflow on main.
 

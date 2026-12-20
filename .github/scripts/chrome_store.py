@@ -1,4 +1,4 @@
-"""Build the tracked extension and submit only scheduled, changed packages."""
+"""Build the tracked extension and submit changed packages on schedule or by explicit version."""
 import io
 import json
 import os
@@ -119,7 +119,11 @@ def main():
     if files == sources("refs/tags/" + baseline):
         print("No changes in extension/. Nothing to submit.")
         return
-    if os.environ["GITHUB_EVENT_NAME"] != "schedule":
+    event = os.environ["GITHUB_EVENT_NAME"]
+    requested = os.environ.get("SUBMIT_VERSION", "").strip()
+    if event == "workflow_dispatch" and requested and requested != release:
+        raise RuntimeError("Requested version does not match candidate " + release)
+    if event != "schedule" and not (event == "workflow_dispatch" and requested):
         print("Manual check only. Candidate version:", release)
         return
     if status.get("submittedItemRevisionStatus", {}).get("state") in ("PENDING_REVIEW", "STAGED"):

@@ -4,6 +4,11 @@ on:
     - cron: '0 9 * * 6'
       timezone: America/New_York
   workflow_dispatch:
+    inputs:
+      submit_version:
+        description: "Exact version to submit now. Leave blank for a check only."
+        required: false
+        type: string
 
 permissions: {}
 concurrency:
@@ -47,15 +52,16 @@ jobs:
           create_credentials_file: false
           export_environment_variables: false
       - id: store
-        name: Compare package and submit changed versions on Saturdays
+        name: Validate package and submit eligible changes
         env:
+          SUBMIT_VERSION: ${{ inputs.submit_version }}
           STORE_TOKEN: ${{ steps.auth.outputs.access_token }}
           CLIENT_ID: ${{ secrets.JITSI_OAUTH_CLIENT_ID }}
         run: python3 -B .github/scripts/chrome_store.py
 
   record:
     needs: publish
-    if: github.event_name == 'schedule' && needs.publish.outputs.version != ''
+    if: needs.publish.outputs.version != ''
     runs-on: ubuntu-latest
     permissions:
       contents: write

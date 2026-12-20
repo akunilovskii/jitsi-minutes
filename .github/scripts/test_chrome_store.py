@@ -54,7 +54,14 @@ class StoreTests(unittest.TestCase):
             del status["submittedItemRevisionStatus"]
             with patch.dict(os.environ, GITHUB_EVENT_NAME="workflow_dispatch"):
                 store.main()
-            submit.assert_not_called()
+                with patch.dict(os.environ, SUBMIT_VERSION="0.9.6"):
+                    with self.assertRaises(RuntimeError):
+                        store.main()
+                submit.assert_not_called()
+                with patch.dict(os.environ, SUBMIT_VERSION="0.9.5"):
+                    store.main()
+                    submit.assert_called_once()
+                    submit.reset_mock()
             store.main()
             submit.assert_called_once()
             self.assertEqual(submit.call_args.args[1], "0.9.5")
