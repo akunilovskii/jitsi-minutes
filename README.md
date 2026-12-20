@@ -30,9 +30,13 @@ Open chrome://extensions, turn on Developer mode, click Load unpacked and select
 
 For Google integration in a local build, enable Gmail API and Google Calendar API in your own Google Cloud project. Configure the OAuth consent screen with the scopes in extension/manifest.json. Add your test account if the project is in Testing. Create a Chrome Extension OAuth client for the ID shown in chrome://extensions. Replace the placeholder client_id in the manifest and reload the extension. Keep API keys out of source control.
 
-## Packaging for the Chrome Web Store
+## Weekly Chrome Web Store releases
 
-Use the existing store listing for updates. Set the next version in the manifest. For packaging, use a separate copy of the extension with the Chrome Extension OAuth client ID for the published listing from Google Cloud. Put manifest.json at the root of the ZIP. Keep the placeholder in Git and never include a client secret or an OpenAI key.
+The Chrome Web Store workflow runs on Saturdays at 09:00 in America/New_York. It tests the main branch and compares the tracked extension files with the last cws-submitted tag. Changes to documentation, tests or automation alone do not trigger a submission. A manual workflow run checks access and packaging without uploading.
+
+The workflow uses a higher manifest version if one is set. Otherwise it increments the last component of the previous submission's version in the ZIP. GitHub Actions supplies the store OAuth client ID from JITSI_OAUTH_CLIENT_ID. Keep the placeholder in Git. A short-lived Google access token comes from Workload Identity Federation for this workflow on main.
+
+If a previous release is still in review or staged, the next scheduled run checks again. Google publishes approved submissions automatically. Each successful submission creates a cws-submitted/VERSION tag on the source commit. If a manual release or a failed tag write leaves the store ahead of the tags, verify the submitted source and tag that commit before resuming uploads.
 
 The project website is served by GitHub Pages from the main branch. Keep the verification meta tag in the page head.
 
@@ -41,6 +45,7 @@ The project website is served by GitHub Pages from the main branch. Keep the ver
 Use Node.js 22.12 or later. Run the following from the repository root.
 
     node --test calendar.test.mjs google.test.mjs gmail.test.mjs models.test.mjs
+    python -B -m unittest discover -s .github/scripts -p 'test_*.py'
 
 The optional browser test requires Chrome and playwright-core.
 
