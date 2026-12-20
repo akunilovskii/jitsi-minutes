@@ -29,7 +29,7 @@ async function unseal(password) {
             await derive(password, new Uint8Array(salt)), new Uint8Array(data));
         return new TextDecoder().decode(bytes);
     } catch {
-        throw Error(t('Неверный пароль или повреждённая копия ключа'));
+        throw Error(t('Не удалось разблокировать ключ. Проверь пароль и попробуй ещё раз.'));
     }
 }
 
@@ -37,9 +37,11 @@ export async function request(route, body, instructions) {
     const { apiKey } = await session.get('apiKey');
     if (!apiKey) {
         element('settings').open = true;
-        throw Error(t('Разблокируй доступ к OpenAI'));
+        const saved = Boolean(localStorage.getItem('vault1'));
+        element(saved ? 'pass' : 'secret').focus();
+        throw Error(saved ? t('Введи пароль расширения') : t('Вставь ключ OpenAI'));
     }
-    return processRequest({ route, body, instructions, preferences: preferences(), onReplacement }, apiKey);
+    return processRequest({ route, body, instructions, withUsage: true, preferences: preferences(), onReplacement }, apiKey);
 }
 
 function preferences() {
@@ -84,10 +86,13 @@ function setupModels() {
 async function render() {
     const saved = Boolean(localStorage.getItem('vault1'));
     const unlocked = Boolean((await session.get('apiKey')).apiKey);
-    element('keyHint').textContent = unlocked ? t('Ключ разблокирован') : saved ? t('Ключ заблокирован') : t('Укажи ключ API');
+    element('keyHint').textContent = unlocked ? t('Можно обрабатывать записи') : saved ? t('Нужен пароль') : t('Нужен ключ OpenAI');
     element('keyHint').classList.toggle('ready', unlocked);
     const password = saved || element('remember').checked;
-    element('unlock').hidden = unlocked;
+    element('unlock').hidden = element('submit').hidden = unlocked;
+    element('keyHelp').hidden = saved || unlocked;
+    element('passwordLabel').textContent = saved ? t('Введи пароль расширения') : t('Придумай пароль для ключа');
+    element('pass').autocomplete = saved ? 'current-password' : 'new-password';
     element('forget').hidden = !saved;
     element('lock').hidden = !unlocked;
     element('check').hidden = !unlocked;
@@ -95,8 +100,8 @@ async function render() {
     element('secret').disabled = saved;
     element('password').hidden = element('pass').disabled = !password;
     element('pass').required = password;
-    element('submit').textContent = saved ? t('Разблокировать') : password ? t('Зашифровать и подключить') : t('Подключить до закрытия Chrome');
-    status.textContent = unlocked ? t('Ключ доступен до блокировки или закрытия Chrome') : '';
+    element('submit').textContent = saved ? t('Разблокировать') : password ? t('Сохранить и подключить') : t('Подключить до закрытия Chrome');
+    status.textContent = '';
     if (!unlocked) element('settings').open = true;
 }
 
@@ -110,7 +115,7 @@ export async function setupAccess() {
             const saved = Boolean(localStorage.getItem('vault1'));
             const password = element('pass').value;
             const key = saved ? await unseal(password) : element('secret').value.trim();
-            if (!/^sk-[a-zA-Z0-9_-]{16,}$/.test(key)) throw Error(t('Проверь формат ключа OpenAI'));
+            if (!/^sk-[a-zA-Z0-9_-]{16,}$/.test(key)) throw Error(t('Вставь ключ целиком. Он начинается с sk-.'));
             if (!saved && element('remember').checked) {
                 localStorage.setItem('vault1', await seal(key, password));
             }
@@ -130,8 +135,13 @@ export async function setupAccess() {
         catch (error) { status.textContent = error.message; }
     };
     element('lock').onclick = () => session.remove('apiKey');
-    element('forget').onclick = async () => {
-        if (!confirm(t('Убрать зашифрованный ключ из профиля Chrome и заблокировать доступ?'))) return;
+    const dialog = element('forgetDialog');
+    element('forget').onclick = () => {
+        dialog.returnValue = '';
+        dialog.showModal();
+    };
+    dialog.onclose = async () => {
+        if (dialog.returnValue !== 'forget') return;
         localStorage.removeItem('vault1');
         await session.remove('apiKey');
         element('unlock').reset();

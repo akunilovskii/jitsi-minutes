@@ -13,7 +13,7 @@
 <label class="field">Время<input id="meetingTime" type="time" required></label></div>
 <div class="choices">
 <label><input id="addDate" type="checkbox">Добавить дату в ссылку</label>
-<label><input id="addRandom" type="checkbox">Случайный суффикс</label>
+<label><input id="addRandom" type="checkbox">Сделать ссылку уникальной</label>
 </div>
 <div class="actions">
 <div class="link"><svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7 .5l4-4A5 5 0 0 0 14 2.5l-2 2M14 11a5 5 0 0 0-7-.5l-4 4A5 5 0 0 0 10 21.5l2-2"/></svg><span id="roomLink"></span>
@@ -22,7 +22,7 @@
 <button id="plan"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-9 3v5m-2.5-2.5h5"/></svg>Запланировать</button></div>
 </section>
 <section class="queue"><h2>Очередь обработки <span id="count"></span></h2><main></main>
-<p>Jitsi Minutes удаляет звук по мере распознавания. При сбое можно продолжить с последнего сохранённого фрагмента.</p></section>
+<p>После расшифровки аудио удаляется.</p></section>
 </div>
 <aside><h2>Настройки</h2>
 <details id="googleSettings"><summary><svg viewBox="0 0 24 24"><path d="M20 7a9 9 0 1 0 1 5h-9"/></svg><span>Google Календарь и Gmail<small id="googleHint">Проверка доступа</small></span></summary>
@@ -35,32 +35,33 @@
 <button id="google">Подключить Google</button>
 <div id="otherAccounts"></div>
 <details class="connectionHelp"><summary>Помощь с подключением</summary>
-<p>Если Chrome выбрал прежний аккаунт, войди в другой аккаунт Google и вернись сюда.</p>
+<p>Нужного аккаунта нет в списке? Войди в него и вернись сюда.</p>
 <button id="addGoogle" class="secondary">Войти в другой аккаунт Google</button></details>
 </details>
 <details id="settings"><summary><svg viewBox="0 0 24 24"><circle cx="16" cy="8" r="6"/><path d="m12 12-9 9v-5l7-7m-4 5 3 3M17 7h.1"/></svg><span>Доступ к OpenAI<small id="keyHint">Ключ API</small></span></summary>
-<p>Используй отдельный ключ проекта OpenAI. Расширение отправляет ключ только в api.openai.com. Пока доступ открыт, ключ находится в памяти Chrome.</p>
+<p id="keyHelp">Для расшифровки нужен ключ OpenAI. Обработка платная. <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener noreferrer">Создать ключ</a></p>
 <form id="unlock" autocomplete="off">
-<label id="enter">Ключ API<input id="secret" type="password" autocomplete="off" required placeholder="sk-…"></label>
-<label id="save"><input type="checkbox" id="remember"> Сохранить зашифрованную копию в этом профиле</label>
-<label hidden id="password">Пароль расширения<input id="pass" type="password" minlength="12" autocomplete="new-password" placeholder="Не менее 12 символов"></label>
-<button id="submit">Подключить до закрытия Chrome</button>
+<label id="enter">Вставь ключ OpenAI<input id="secret" type="password" autocomplete="off" required placeholder="sk-…"></label>
+<label id="save"><input type="checkbox" id="remember"> Запомнить ключ на этом устройстве</label>
+<label hidden id="password"><span id="passwordLabel"></span><input id="pass" type="password" minlength="12" autocomplete="new-password" placeholder="Не менее 12 символов"></label>
 </form>
+<div class="keyActions">
+<button id="submit" form="unlock">Подключить до закрытия Chrome</button>
 <button id="lock" class="secondary" hidden>Заблокировать</button>
 <button id="forget" class="secondary" hidden>Забыть ключ</button>
+</div>
 <button id="check" class="secondary" hidden>Проверить доступ к OpenAI</button>
 <output id="access"></output></details>
 <details id="models"><summary><svg viewBox="0 0 24 24"><path d="M3 7h5m4 0h9M3 17h10m4 0h4"/><circle cx="10" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg><span>Модели OpenAI<small id="modelHint"></small></span></summary>
 <label>Распознавание речи<select id="audioModel"></select></label>
 <label>Составление протокола<select id="minutesModel"></select></label>
-<p>Terra подходит для обычных встреч. Luna экономнее. Для сложных обсуждений можно выбрать Sol или Astra.</p>
+<p>Для обычных встреч оставь Terra. Чтобы тратить меньше, выбери Luna.</p>
 <label><input type="checkbox" id="automatic"> Заменять недоступную модель</label>
-<p>Если OpenAI отключит модель, расширение попробует совместимую и сохранит удачный выбор. Цена может отличаться.</p>
+<p>При замене модели стоимость может измениться.</p>
 </details>
 <output id="replacement" role="status"></output>
 <details id="prompt"><summary><svg viewBox="0 0 24 24"><path d="M14 3H5v18h14V8l-5-5v5h5M9 12h6m-6 4h4"/></svg><span>Инструкция для протокола<small>Язык, структура и стиль</small></span></summary>
-<p>По умолчанию для дружеской беседы получится короткое письмо. Для рабочей встречи появятся только те решения и задачи, которые действительно обсуждали.</p>
-<p>Задай язык, стиль и структуру письма. Инструкция сохраняется в этом профиле Chrome и отправляется в OpenAI вместе со стенограммой. Готовые письма не изменятся.</p>
+<p>Опиши, что включить в следующие протоколы и на каком языке их написать.</p>
 <form id="promptForm">
 <label>Как составить протокол<textarea id="instructions" rows="8" required></textarea></label>
 <button>Сохранить инструкцию</button>
@@ -68,17 +69,22 @@
 <output id="promptStatus" role="status"></output>
 </form></details>
 </aside></div>
+<dialog id="forgetDialog" aria-labelledby="forgetTitle" aria-describedby="forgetMessage">
+<h2 id="forgetTitle">Забыть ключ OpenAI?</h2>
+<p id="forgetMessage">Ключ будет удалён из расширения. Чтобы снова обрабатывать записи, понадобится ключ OpenAI. Записи и протоколы сохранятся.</p>
+<form method="dialog"><button class="secondary" autofocus>Отмена</button><button value="forget">Забыть ключ</button></form>
+</dialog>
 <dialog id="help" aria-label="Справка / Help">
 <button id="closeHelp" class="secondary" aria-label="Закрыть / Close">×</button>
 <section lang="ru">
 <h2>Как получить протокол</h2>
 <ol>
-<li><b>Подключи OpenAI.</b> Открой «Доступ к OpenAI». Вставь ключ API и нажми «Подключить до закрытия Chrome». Обработка платная.</li>
+<li><b>Подключи OpenAI.</b> Открой «Доступ к OpenAI». Вставь ключ OpenAI или введи пароль, если ключ уже сохранён. Обработка платная.</li>
 <li><b>Подключи Google.</b> Открой «Google Календарь и Gmail». Нажми «Подключить Google». Разреши чтение календаря и отправку писем. Для поиска за пределами основного календаря нажми «Подключить все календари».</li>
 <li><b>Пригласи гостей.</b> Введи название. Выбери дату и время. Нажми «Запланировать». В Календаре добавь гостей и убери Google Meet, если он появился. Отправь приглашения. Уже есть ссылка Jitsi? Сразу открой её.</li>
 <li><b>Начни запись.</b> Войди в комнату. Получи согласие всех на запись и обработку в OpenAI. Спроси и тех, кто придёт позже. Нажми «Проверить звук», затем «Записать».</li>
 <li><b>Останови запись.</b> Перед выходом нажми «Завершить запись». Откроется очередь.</li>
-<li><b>Получи протокол.</b> Нажми «Обработать через OpenAI». Оставь вкладку открытой. Проверь текст.</li>
+<li><b>Получи протокол.</b> Нажми «Обработать через OpenAI». Не закрывай окно до конца обработки. Проверь текст.</li>
 <li><b>Отправь письмо.</b> Отметь получателей. Нажми «Отправить через Gmail». Проверь адреса и подтверди отправку.</li>
 </ol>
 <p><b>Обработка прервалась?</b> Открой Jitsi Minutes. Найди запись в очереди. Нажми «Обработать через OpenAI» ещё раз.</p>
@@ -86,12 +92,12 @@
 <section lang="en">
 <h2>How to get meeting minutes</h2>
 <ol>
-<li><b>Connect OpenAI.</b> Open “OpenAI access”. Paste your API key. Select “Connect until Chrome closes”. API usage costs money.</li>
+<li><b>Connect OpenAI.</b> Open “OpenAI access”. Paste your OpenAI key or enter your password if you saved the key earlier. OpenAI charges for processing.</li>
 <li><b>Connect Google.</b> Open “Google Calendar and Gmail”. Select “Connect Google”. Allow calendar access and email sending. To search beyond your primary calendar, select “Connect all calendars”.</li>
 <li><b>Invite guests.</b> Enter a title. Choose a date and time. Select “Schedule”. Add guests in Calendar and remove Google Meet if it appears. Send the invitations. Already have a Jitsi link? Open it instead.</li>
 <li><b>Start recording.</b> Join the room. Ask everyone to agree to recording and processing by OpenAI. Ask late arrivals too. Select “Check audio”, then “Record”.</li>
 <li><b>Stop recording.</b> Select “Stop recording” before you leave. The queue will open.</li>
-<li><b>Get your minutes.</b> Select “Process with OpenAI”. Keep the tab open. Review the text.</li>
+<li><b>Get your minutes.</b> Select “Process with OpenAI”. Keep this window open until processing finishes. Review the text.</li>
 <li><b>Send the email.</b> Choose recipients. Select “Send via Gmail”. Check the addresses and confirm.</li>
 </ol>
 <p><b>Processing stopped?</b> Open Jitsi Minutes. Find your recording in the queue. Select “Process with OpenAI” again.</p>

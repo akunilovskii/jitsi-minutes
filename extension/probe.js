@@ -88,8 +88,9 @@
             mimeType: 'audio/webm;codecs=opus', audioBitsPerSecond: 48000
         });
         const info = { name, owner, offset: Math.round(performance.now() - started), stream: crypto.randomUUID() };
+        const recordingStart = performance.now();
         recorder.ondataavailable = event => {
-            if (event.data.size) send('chunk', { ...info, blob: event.data });
+            if (event.data.size) send('chunk', { ...info, seconds: (performance.now() - recordingStart) / 1000, blob: event.data });
         };
         recorder.onerror = fail;
         recorder.onstop = () => {

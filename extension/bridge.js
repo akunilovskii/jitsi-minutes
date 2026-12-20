@@ -44,7 +44,7 @@
                 const { name, owner, offset, stream } = msg;
                 if (!/^[a-f0-9-]{36}$/.test(stream)) throw Error();
                 const key = session + ':audio:' + stream + ':' + String(sequence++).padStart(9, '0');
-                await store.set({ [key]: { name, owner, offset, stream, data } });
+                await store.set({ [key]: { name, owner, offset, stream, seconds: msg.seconds, data } });
             } else if (msg.type === 'finish' && session) {
                 const key = session;
                 session = null;

@@ -1,4 +1,5 @@
 import { t, language, translatePage } from './language.js';
+import { estimateAudio, estimateMeeting } from './pricing.js';
 import { request, setupAccess } from './access.js';
 import { defaultInstructions } from './openai.js';
 import { meetingSubject, recipientsFrom, sendGmail } from './gmail.js';
@@ -231,7 +232,7 @@ async function updateGoogle(interactive, id, expanded = false) {
         googleStatus.textContent = t('Gmail и Google Календарь подключены.');
     } catch (error) {
         document.querySelector('#googleSettings').open = true;
-        googleStatus.textContent = interactive || activeAccount() ? error.message : t('Нажми «Подключить Google», чтобы разрешить обе операции.');
+        googleStatus.textContent = interactive || activeAccount() ? error.message : t('Подключи Google, чтобы находить гостей и отправлять письма.');
     } finally {
         google.disabled = switchGoogle.disabled = enableCalendars.disabled = false;
         showAccounts();
@@ -264,6 +265,7 @@ instructions.value = savedInstructions();
 function setLanguage(locale) {
     const useDefault = instructions.value === defaultInstructions() && !localStorage.getItem('minutesInstructions');
     translatePage(locale);
+    for (const el of document.querySelectorAll('[data-cost]')) showCost(el, JSON.parse(el.dataset.cost));
     if (useDefault) instructions.value = defaultInstructions();
     document.querySelectorAll('[data-date]').forEach(el => {
         el.textContent = new Date(Number(el.dataset.date)).toLocaleString(language());
@@ -331,9 +333,10 @@ async function processMeeting(id, status) {
             const { name, owner, offset } = parts[batch[0]];
             const audio = new Blob(batch.map(k => Uint8Array.from(atob(parts[k].data), c => c.charCodeAt(0))),
                 { type: 'audio/webm' });
-            const text = await request('/audio', audio);
+            const response = await request('/audio', audio);
+            const audioCost = estimateAudio(response, parts[batch.at(-1)].seconds);
             // Persist first so a failed summary never requires re-uploading audio.
-            await store.set({ [key]: { name, owner, offset, text } });
+            await store.set({ [key]: { name, owner, offset, text: response.text, audioCost } });
             textKeys.add(key);
         }
         await store.remove(batch);
@@ -343,10 +346,12 @@ async function processMeeting(id, status) {
     const input = rows.filter(r => r.text.trim()).map(r =>
         new Date(r.offset).toISOString().slice(11, 19) + ' ' + r.name + ' [' + r.owner + '] ' + r.text
     ).join('\n');
-    if (!input) throw Error(t('Речь не обнаружена'));
-    const minutes = await request('/minutes', input, prompt);
+    if (!input) throw Error(t('Не удалось распознать речь. Перед следующей записью проверь звук.'));
+    const summary = await request('/minutes', input, prompt);
+    const minutes = summary.text;
+    const cost = estimateMeeting(rows, summary);
     if (!minutes.trim()) throw Error(t('Пустой протокол'));
-    await store.set({ [id]: { ...(await store.get(id))[id], minutes } });
+    await store.set({ [id]: { ...(await store.get(id))[id], minutes, cost } });
     await store.remove([...textKeys]);
 }
 
@@ -476,6 +481,14 @@ function button(row, label, action) {
     return node;
 }
 
+function showCost(node, cost) {
+    const amount = value => value === null ? t('нет данных') : value > 0 && value < 0.0001
+        ? '< $0.0001' : '$' + value.toFixed(4);
+    const total = cost.audio !== null && cost.minutes !== null ? ' ≈ ' + amount(cost.audio + cost.minutes) : '';
+    node.textContent = t('Оценка расходов') + total + ' · ' + t('Расшифровка') + ' ' + amount(cost.audio)
+        + ' · ' + t('Протокол') + ' ' + amount(cost.minutes);
+}
+
 async function show() {
     const keys = await store.getKeys();
     const sessions = await store.get(keys.filter(key => !key.includes(':')));
@@ -498,6 +511,13 @@ async function show() {
         if (!meta.complete) title.append(document.createTextNode(' ' + t('· не завершена')));
         const status = document.createElement('output');
         row.append(title, status);
+        if (meta.cost) {
+            const cost = document.createElement('p');
+            cost.className = 'cost';
+            cost.dataset.cost = JSON.stringify(meta.cost);
+            showCost(cost, meta.cost);
+            row.append(cost);
+        }
         if (meta.room) {
             const room = document.createElement('p');
             room.textContent = meta.room;
@@ -600,7 +620,7 @@ async function show() {
                 status.textContent = t('Скопировано');
             });
         }
-        button(row, meta.minutes ? t('Завершить и убрать текст') : t('Отменить и удалить'), () => {
+        button(row, meta.minutes ? t('Удалить из очереди') : t('Отменить и удалить'), () => {
             if (!confirm(t('Удалить все данные этой встречи из очереди?'))) return;
             exclusive(async () => store.remove((await store.getKeys()).filter(k => k === id || k.startsWith(id + ':'))));
         }).className = 'secondary';

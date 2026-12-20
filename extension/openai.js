@@ -92,6 +92,7 @@ async function runModel(message, key, model) {
             const form = new FormData();
             form.set('file', audio, 'voice.webm');
             form.set('model', model);
+            if (model === 'whisper-1') form.set('response_format', 'verbose_json');
             response = await fetch('https://api.openai.com/v1/audio/transcriptions',
                 { ...options, method: 'POST', body: form });
             break;
@@ -116,11 +117,13 @@ async function runModel(message, key, model) {
         throw await requestError(response, t('Подготовка протокола'), model);
     }
     const result = await response.json();
-    if (message.route === '/audio' && typeof result.text === 'string') return result.text;
+    const complete = text => message.withUsage
+        ? { text, model, usage: result.usage, duration: result.duration } : text;
+    if (message.route === '/audio' && typeof result.text === 'string') return complete(result.text);
     if (message.route === '/minutes' && result.status === 'completed') {
         const text = result.output.flatMap(item => item.content || [])
             .filter(part => part.type === 'output_text').map(part => part.text).join('\n');
-        if (text.trim()) return text;
+        if (text.trim()) return complete(text);
     }
     throw Error(t('OpenAI вернул неполный ответ'));
 }

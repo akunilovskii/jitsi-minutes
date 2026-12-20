@@ -11,7 +11,7 @@
 body, h1, h2 { margin: 0 }
 body { font: inherit }
 header { background: white; border-bottom: 1px solid var(--line) }
-.bar, .layout { margin: 0 24px }
+.bar, .layout { width: min(994px, 100% - 48px); margin: 0 auto }
 .bar, h1, summary, .choices, .choices label, .link, #plan { display: flex; align-items: center; gap: 10px }
 .bar { min-height: 60px }
 h1 { margin-right: auto; font-size: 20px; letter-spacing: -1px }
@@ -43,7 +43,7 @@ input[type=checkbox] { width: 17px; height: 17px; margin: 0; vertical-align: mid
 .choices { flex-wrap: wrap; gap: 10px 24px; margin: 2px 0 16px; font-size: 14px }
 .choices label, summary { cursor: pointer }
 .link { flex: 1 1 235px; min-width: 0; color: #44454c; font-size: 14px }
-#roomLink { flex: 1; overflow-wrap: anywhere; user-select: all }
+#roomLink { min-width: 0; overflow-wrap: anywhere; user-select: all }
 svg { width: 20px; height: 20px; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; fill: none; flex: none }
 button { cursor: pointer; padding: 10px 15px; background: var(--red); color: white; border: 0; border-radius: 9px; font-weight: 600 }
 button:hover { background: #ae091f }
@@ -94,7 +94,7 @@ article label { display: inline-block; margin: 4px 0 }
 .queue > p { font-size: 13px; margin-top: 14px }
 @media (max-width: 940px) {
     .layout { grid-template-columns: minmax(0,1fr); padding-top: 18px }
-    .layout, .bar { margin: 0 16px }
+    .layout, .bar { width: calc(100% - 32px) }
     .planner, aside, article { padding: 18px }
     .bar { min-height: 66px }
     #account { font-size: 12px }
@@ -109,6 +109,15 @@ article label { display: inline-block; margin: 4px 0 }
 
 select { display: block; width: 100%; margin: 6px 0 14px; padding: 10px; font: inherit; background: white; border: 1px solid var(--line); border-radius: 9px }
 #showHelp { padding: 8px 12px; font-size: 14px }
+#password:not([hidden]) { display: block; margin-top: 8px }
+.keyActions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
+.keyActions button { margin-right: 0; padding: 9px 12px }
+#forget { color: #a21c32; background: transparent }
+#forget:hover { background: #fff0f1 }
+#keyHelp a { color: #ae091f }
+#forgetDialog { width: min(400px, 92vw) }
+#forgetDialog form { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px }
+.cost { font-size: 13px; color: #304a3f; background: #eff7f2; padding: 8px 10px; border-radius: 8px; width: fit-content }
 dialog { width: min(600px,94vw); max-height: 88vh; border-radius: 18px; padding: 24px; border: none; color: inherit }
 dialog::backdrop { background: #11121c70 }
 #closeHelp { float: right; font-size: 23px; line-height: 1; padding: 7px 12px }

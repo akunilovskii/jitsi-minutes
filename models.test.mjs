@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { estimateAudio, estimateMeeting, estimateMinutes } from './extension/pricing.js';
 import assert from 'node:assert/strict';
 import { processRequest, models, defaultInstructions } from './extension/openai.js';
 
@@ -66,4 +67,28 @@ test('No retries for other errors or when automatic switching is off', async t =
         await assert.rejects(processRequest({ route: '/minutes', body: 'test', preferences }, 'example'), new RegExp(status));
     }
     assert.equal(api.mock.callCount(), 6);
+});
+
+test('Estimate transcription using the successful model and reported duration', async t => {
+    const body = new Blob([Uint8Array.of(26, 69, 223, 163)]);
+    let calls = 0;
+    t.mock.method(globalThis, 'fetch', async () => ++calls === 1 ? unavailable()
+        : Response.json({ text: 'OK', usage: { seconds: 60 } }));
+    const result = await processRequest({ route: '/audio', body, withUsage: true }, 'example');
+    assert.equal(result.model, 'gpt-4o-transcribe');
+    assert.equal(estimateAudio(result, 90), 0.006);
+    for (const model of models.audio) assert.ok(estimateAudio({ model }, 60) > 0);
+    assert.equal(estimateAudio({ model: 'whisper-1', duration: 30 }), 0.003);
+    assert.equal(estimateAudio({ model: 'gpt-transcribe' }), null);
+});
+
+test('Count saved audio once and separate cached input, output and missing usage', () => {
+    const usage = { input_tokens: 1000, input_tokens_details: { cached_tokens: 100 }, output_tokens: 20 };
+    const summary = { model: 'gpt-6.1-terra', usage };
+    const rows = [{ audioCost: 0.003 }, { audioCost: 0.003 }];
+    assert.deepEqual(estimateMeeting(rows, summary), { audio: 0.006, minutes: 0.001005 });
+    for (const model of models.minutes) assert.ok(estimateMinutes({ model, usage }) > 0);
+    assert.equal(estimateMeeting([...rows, {}], summary).audio, null);
+    assert.equal(estimateMeeting(rows, {}).minutes, null);
+    assert.equal(estimateMinutes({ ...summary, usage: { input_tokens: 300000, output_tokens: 10 } }), 0.600075);
 });
