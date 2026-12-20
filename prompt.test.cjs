@@ -54,12 +54,22 @@ test('Saved instructions and transcript survive a failed summary', async () => {
             };
             chrome.tabs.create = async ({ url }) => { window.draft = url; };
         });
+        await page.route('https://www.googleapis.com/oauth2/v2/userinfo', route => route.fulfill({ json: {
+            id: 'sender', email: 'me@example.org', verified_email: true
+        } }));
+        await page.route('https://www.googleapis.com/calendar/v3/users/me/calendarList*', route => route.fulfill({
+            json: { items: [{ id: 'me@example.org', summary: 'Personal', primary: true }] }
+        }));
         await page.locator('#google').click();
         await page.getByText('Gmail и Google Календарь подключены.').waitFor();
         const requestsGoogle = await page.evaluate(() => window.authRequests);
         assert.equal(requestsGoogle.length, 1);
         assert.equal(requestsGoogle[0].interactive, true);
-        assert.equal(requestsGoogle[0].scopes.length, 2);
+        assert.equal(requestsGoogle[0].scopes.length, 3);
+        assert.equal(await page.locator('#activeEmail').textContent(), 'me@example.org');
+        await page.locator('#enableCalendars').click();
+        await page.locator('#calendarFilter').waitFor();
+        assert.equal(await page.locator('#calendarFilter option').count(), 2);
         const title = page.locator('#meetingTitle');
         await title.fill('План команды');
         const preview = page.locator('#roomLink');
@@ -73,18 +83,19 @@ test('Saved instructions and transcript survive a failed summary', async () => {
         const draft = new URL(await page.evaluate(() => window.draft));
         assert.equal(draft.searchParams.get('location'), expected);
         assert.ok(draft.searchParams.get('details').includes(expected));
-        assert.notEqual(await preview.textContent(), expected);
+        assert.equal(await preview.textContent(), expected);
         const [begin, end] = draft.searchParams.get('dates').split('/');
         const time = new Date('2027-06-19T23:30').getTime();
         const format = ms => new Date(ms).toISOString().replace(/[-:]/g, '').replace('.000Z', 'Z');
         assert.equal(begin, format(time));
         assert.equal(end, format(time + 90 * 60000));
         assert.equal(draft.searchParams.get('text'), 'План команды');
-        await page.route('https://www.googleapis.com/**', route => route.fulfill({ json: {
+        await page.route('https://www.googleapis.com/calendar/v3/calendars/**', route => route.fulfill({ json: {
             items: [{ location: draft.searchParams.get('location'), organizer: { self: true }, summary: 'План на май' }]
         } }));
         await page.evaluate(() => window.dispatchEvent(new Event('focus')));
         await page.waitForFunction(() => document.querySelector('#meetingTitle').value === 'План на май');
+        assert.equal(await preview.textContent(), expected);
         await title.fill('Моя правка');
         await page.evaluate(() => window.dispatchEvent(new Event('focus')));
         assert.equal(await title.inputValue(), 'Моя правка');
@@ -98,6 +109,10 @@ test('Saved instructions and transcript survive a failed summary', async () => {
         await page.reload();
         assert.equal(await page.isChecked('#automatic'), false);
         assert.equal(await title.inputValue(), 'План на май');
+        assert.equal(await preview.textContent(), expected);
+        assert.equal(await page.isChecked('#addRandom'), true);
+        assert.equal(await page.isChecked('#addDate'), true);
+        assert.equal(await page.inputValue('#meetingStart'), '2027-06-19T23:30');
         const editor = page.locator('#instructions');
         const custom = 'Только решения и сроки';
         const processButton = page.getByText('Обработать через OpenAI', { exact: true });

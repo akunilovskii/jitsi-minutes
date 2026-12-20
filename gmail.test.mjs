@@ -12,8 +12,11 @@ test('Reject header injection and deduplicate attendees', () => {
     assert.throws(() => recipientsFrom(''));
 });
 
-test('Check Gmail silently without opening consent or sending mail', async t => {
-    const api = t.mock.method(globalThis, 'fetch', async () => {});
+test('Check the Google address silently without opening consent or sending mail', async t => {
+    const api = t.mock.method(globalThis, 'fetch', async url => {
+        assert.equal(url, 'https://www.googleapis.com/oauth2/v2/userinfo');
+        return Response.json({ id: 'account', email: 'me@example.org', verified_email: true });
+    });
     globalThis.chrome = {
         runtime,
         identity: { getProfileUserInfo: async () => ({ id: 'account', email: 'me@example.org' }), getAuthToken: async options => {
@@ -25,7 +28,7 @@ test('Check Gmail silently without opening consent or sending mail', async t => 
     await googleToken(false);
     chrome.identity.getAuthToken = async () => ({ token: 'example', grantedScopes: ['https://www.googleapis.com/auth/gmail.send'] });
     await assert.rejects(googleToken(false), /Нет разрешения/);
-    assert.equal(api.mock.callCount(), 0);
+    assert.equal(api.mock.callCount(), 1);
 });
 
 test('Send one Bcc-only message through Gmail with combined Google access', async t => {
@@ -33,13 +36,14 @@ test('Send one Bcc-only message through Gmail with combined Google access', asyn
         runtime,
         identity: { getProfileUserInfo: async () => ({ id: 'account', email: 'me@example.org' }), getAuthToken: async options => {
             assert.equal(options.account.id, 'account');
-            assert.deepEqual(options.scopes, ['https://www.googleapis.com/auth/gmail.send', 'https://www.googleapis.com/auth/calendar.events.owned.readonly']);
-            return { token: 'example' };
+            assert.ok(options.scopes.includes('https://www.googleapis.com/auth/gmail.send'));
+            return { token: 'sender' };
         } }
     };
     const api = t.mock.method(globalThis, 'fetch', async (url, options) => {
+        if (url.endsWith('/userinfo')) return Response.json({ id: 'account', email: 'me@example.org', verified_email: true });
         assert.equal(url, 'https://gmail.googleapis.com/gmail/v1/users/me/messages/send');
-        assert.equal(options.headers.Authorization, 'Bearer example');
+        assert.equal(options.headers.Authorization, 'Bearer sender');
         const raw = Buffer.from(JSON.parse(options.body).raw, 'base64url').toString();
         const [headers, body] = raw.split('\r\n\r\n');
         assert.doesNotMatch(headers, /^(?:To|Cc):/im);
@@ -48,7 +52,7 @@ test('Send one Bcc-only message through Gmail with combined Google access', asyn
         return Response.json({ id: 'accepted' });
     });
     await googleToken();
-    assert.equal(api.mock.callCount(), 0);
-    await sendGmail(['a@example.org', 'b@example.org'], Date.now(), 'Итог встречи');
     assert.equal(api.mock.callCount(), 1);
+    await sendGmail(['a@example.org', 'b@example.org'], Date.now(), 'Итог встречи');
+    assert.equal(api.mock.callCount(), 2);
 });

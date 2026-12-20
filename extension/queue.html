@@ -24,9 +24,17 @@
 </div>
 <aside><h2>Настройки</h2>
 <details id="googleSettings"><summary><svg viewBox="0 0 24 24"><path d="M20 7a9 9 0 1 0 1 5h-9"/></svg><span>Google Календарь и Gmail<small id="googleHint">Проверка доступа</small></span></summary>
+<p><b>Профиль Chrome</b><br><span id="profileEmail"></span></p>
+<p><b>Календарь и отправитель Gmail</b><br><span id="activeEmail">Нет подключения</span></p>
+<button id="enableCalendars" class="secondary" hidden>Подключить все календари</button>
+<label class="field" hidden>Где искать встречи<select id="calendarFilter"></select></label>
+<div id="otherAccounts"></div>
 <p>Jitsi Minutes откроет черновик со ссылкой Jitsi. Укажи время и гостей, проверь календарь и отправь приглашения. Если Google добавит Meet, удали его перед отправкой.</p>
-<p>Разреши чтение событий в своих календарях и отправку писем через Gmail. Получателей ты выбираешь сам.</p>
+<p>По умолчанию поиск идёт в основном календаре. Для поиска в других календарях разреши чтение списка календарей и их событий. Получателей ты выбираешь сам.</p>
 <button id="google">Подключить Google</button>
+<button id="switchGoogle" class="secondary">Сменить аккаунт</button>
+<p>Если Chrome выбрал прежний аккаунт, войди в другой аккаунт Google и вернись сюда.</p>
+<button id="addGoogle" class="secondary">Войти в другой аккаунт Google</button>
 <output id="googleStatus" role="status"></output>
 </details>
 <details id="settings"><summary><svg viewBox="0 0 24 24"><circle cx="16" cy="8" r="6"/><path d="m12 12-9 9v-5l7-7m-4 5 3 3M17 7h.1"/></svg><span>Доступ к OpenAI<small id="keyHint">Ключ API</small></span></summary>

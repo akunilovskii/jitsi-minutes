@@ -61,6 +61,11 @@ small.ready { color: #167348 }
 small.ready::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #209e65; margin: 0 7px 1px 0 }
 p, output, main.empty { display: block; color: var(--muted); font-size: 14px; overflow-wrap: anywhere; margin: 8px 0 }
 #account { text-align: right }
+#googleSettings { overflow-wrap: anywhere }
+#googleSettings summary span { min-width: 0 }
+#googleSettings button { max-width: 100%; overflow-wrap: anywhere }
+#otherAccounts button { display: block; text-align: left }
+#calendarFilter { font: inherit; width: 100%; padding: 9px; border: 1px solid #ccc; border-radius: 8px; background: white }
 .queue { margin-top: 30px }
 .queue h2 { margin-bottom: 14px }
 main.empty { text-align: center; border-style: dashed; padding: 30px }
@@ -69,6 +74,7 @@ article strong { display: block; font-size: 16px; margin-bottom: 10px }
 article button, details button { margin: 5px 5px 5px 0; font-size: 14px }
 article button:last-child { color: #aa2133; background: transparent }
 article button:last-child:hover { background: #fff0f1 }
+article div button.secondary { display: block; text-align: left; overflow-wrap: anywhere; max-width: 100% }
 article label { display: inline-block; margin: 4px 0 }
 .queue > p { font-size: 13px; margin-top: 14px }
 @media (max-width: 840px) {

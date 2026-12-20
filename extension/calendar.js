@@ -24,7 +24,8 @@ export function roomLink(title, { start = '', suffix = '' } = {}) {
 export async function planMeeting(title = defaultTitle, options = {}) {
     title = title.trim() || defaultTitle;
     const { email } = await googleAccount();
-    const room = roomLink(title, options);
+    const room = options.savedRoom || roomLink(title, options);
+    if (!roomKey(room)) throw Error(t('У записи нет ссылки на комнату.'));
     const params = new URLSearchParams({
         action: 'TEMPLATE', authuser: email, text: title,
         location: room, details: t('Присоединиться к встрече в Jitsi:') + '\n' + room
@@ -35,7 +36,7 @@ export async function planMeeting(title = defaultTitle, options = {}) {
         params.set('dates', compact(start) + '/' + compact(new Date(start.getTime() + 90 * 60000)));
     }
     await chrome.tabs.create({ url: 'https://calendar.google.com/calendar/render?' + params });
-    return { room, title };
+    return { room, title, start: options.start || '', suffix: options.suffix || '' };
 }
 
 function roomKey(value) {
@@ -49,47 +50,119 @@ function roomKey(value) {
     }
 }
 
-async function matchingEvents(room, filters, fields) {
-    const key = roomKey(room);
-    if (!key) throw Error(t('У записи нет ссылки на комнату.'));
-    const token = await googleToken();
-    const params = new URLSearchParams({
-        ...filters, fields: 'nextPageToken,items(status,location,description,organizer(self),' + fields + ')'
+function eventRooms(event) {
+    const links = [event.location, event.description, ...(event.conferenceData?.entryPoints || []).map(p => p.uri)]
+        .join(' ').match(/https:\/\/[^\s<>"']+/gi) || [];
+    return [...new Set(links.filter(roomKey).map(link => {
+        const url = new URL(link);
+        return url.origin + url.pathname;
+    }))];
+}
+
+const eventFields = 'id,status,location,description,conferenceData(entryPoints(uri)),organizer(self,email),summary,start';
+const guestFields = eventFields + ',attendees(email,self,organizer,resource,responseStatus)';
+
+async function calendarRequest(token, params, path) {
+    const response = await fetch('https://www.googleapis.com/calendar/v3/' + path + '?' + params, {
+        headers: { Authorization: 'Bearer ' + token }, redirect: 'error', credentials: 'omit',
+        cache: 'no-store', signal: AbortSignal.timeout(20000)
     });
+    if (response.status === 401) await chrome.identity.removeCachedAuthToken({ token });
+    if (!response.ok) throw Error(t('Google Календарь HTTP') + ' ' + response.status);
+    return response.json();
+}
+
+async function listItems(token, path, filters, fields) {
+    const params = new URLSearchParams({ ...filters, fields: 'nextPageToken,items(' + fields + ')' });
     const matches = [];
     do {
-        const response = await fetch('https://www.googleapis.com/calendar/v3/calendars/primary/events?' + params, {
-            headers: { Authorization: 'Bearer ' + token }, redirect: 'error', credentials: 'omit',
-            cache: 'no-store', signal: AbortSignal.timeout(20000)
-        });
-        if (response.status === 401) await chrome.identity.removeCachedAuthToken({ token });
-        if (!response.ok) throw Error(t('Google Календарь HTTP') + ' ' + response.status);
-        const result = await response.json();
-        for (const event of result.items || []) {
-            if (!event.organizer?.self || event.status === 'cancelled') continue;
-            const links = (event.description || '').match(/https:\/\/[^\s<>"']+/gi) || [];
-            if ([event.location, ...links].some(link => roomKey(link) === key)) matches.push(event);
-        }
+        const result = await calendarRequest(token, params, path);
+        matches.push(...(result.items || []));
         if (!result.nextPageToken) break;
         params.set('pageToken', result.nextPageToken);
     } while (true);
     return matches;
 }
 
-export async function calendarTitle(room) {
-    const matches = await matchingEvents(room, { q: new URL(room).pathname.slice(1) }, 'summary');
+export async function listCalendars() {
+    const items = await listItems(await googleToken(), 'users/me/calendarList',
+        { minAccessRole: 'reader', showHidden: 'true' }, 'id,summary,summaryOverride,primary,accessRole');
+    return items.filter(c => c.id && c.accessRole !== 'freeBusyReader').map(c => ({
+        id: c.id, name: c.summaryOverride || c.summary || c.id, primary: Boolean(c.primary)
+    })).sort((a, b) => Number(b.primary) - Number(a.primary) || a.name.localeCompare(b.name));
+}
+
+const eventsPath = id => 'calendars/' + encodeURIComponent(id) + '/events';
+const primary = [{ id: 'primary' }];
+
+async function calendarEvents(calendars, filters, fields = eventFields, includeInvitations = false) {
+    const token = await googleToken();
+    const results = [];
+    // Limit simultaneous requests for accounts with many subscriptions.
+    for (let i = 0; i < calendars.length; i += 4) {
+        const batch = await Promise.all(calendars.slice(i, i + 4).map(async calendar => {
+            const items = await listItems(token, eventsPath(calendar.id), filters, fields);
+            return items.filter(event => event.status !== 'cancelled' && (event.organizer?.self || (includeInvitations && event.organizer?.email)))
+                .map(event => ({ ...event, calendarId: calendar.id, calendarName: calendar.name }));
+        }));
+        results.push(...batch.flat());
+    }
+    return results;
+}
+
+async function matchingEvents(room, filters, fields, calendars) {
+    const key = roomKey(room);
+    if (!key) throw Error(t('У записи нет ссылки на комнату.'));
+    const events = await calendarEvents(calendars, filters, fields);
+    return events.filter(event => eventRooms(event).some(link => roomKey(link) === key));
+}
+
+export async function calendarTitle(room, calendars = primary) {
+    const matches = await matchingEvents(room, { q: new URL(room).pathname.slice(1) }, eventFields, calendars);
     return matches.length === 1 ? matches[0].summary?.trim() : undefined;
 }
 
-export async function findGuests({ room, date }) {
-    const margin = 60 * 60 * 1000;
-    const matches = await matchingEvents(room, {
+function timeWindow(date, hours) {
+    const margin = hours * 3600000;
+    return {
         singleEvents: 'true', timeMin: new Date(date - margin).toISOString(),
         timeMax: new Date(date + margin).toISOString()
-    }, 'attendees(email,self,organizer,resource,responseStatus)');
-    if (!matches.length) throw Error(t('В основном календаре не найдено твоё событие с этой ссылкой и временем.'));
-    if (matches.length > 1) throw Error(t('Найдено несколько встреч в этой комнате. Введи адреса вручную.'));
-    const guests = (matches[0].attendees || []).filter(a => !a.self && !a.organizer && !a.resource
+    };
+}
+
+export async function nearbyEvents(date, calendars = primary) {
+    const events = await calendarEvents(calendars, { ...timeWindow(date, 24), orderBy: 'startTime' }, eventFields, true);
+    return events.filter(event => event.id && event.start?.dateTime)
+        .map(event => ({ id: event.id, calendarId: event.calendarId, calendarName: event.calendarName,
+            title: event.summary, start: event.start.dateTime, rooms: eventRooms(event) }))
+        .sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+}
+
+export async function meetingEvent({ room, date, eventId, calendarId = 'primary' }, calendars = primary) {
+    if (eventId) {
+        const calendar = calendars.find(item => item.id === calendarId);
+        if (!calendar) throw Error(t('Событие недоступно. Выбери другое событие.'));
+        const event = await calendarRequest(await googleToken(), new URLSearchParams({ fields: guestFields }),
+            eventsPath(calendarId) + '/' + encodeURIComponent(eventId));
+        if (event.id !== eventId || !(event.organizer?.self || event.organizer?.email) || event.status === 'cancelled') {
+            throw Error(t('Событие недоступно. Выбери другое событие.'));
+        }
+        return { ...event, calendarId, calendarName: calendar.name };
+    }
+    // Generated room suffixes allow a delayed start without widening matches for shared rooms.
+    const hours = /-[0-9a-f]{8}$/i.test(roomKey(room)) ? 24 : 1;
+    const matches = await matchingEvents(room, timeWindow(date, hours), guestFields, calendars);
+    if (!matches.length) throw Error(t('В выбранных календарях не найдено событие с этой ссылкой и временем.'));
+    if (matches.length > 1) throw Error(t('Найдено несколько встреч в этой комнате. Выбери событие.'));
+    return matches[0];
+}
+
+export function guestAddresses(event) {
+    const guests = (event.attendees || []).filter(a => !a.self && !a.organizer && !a.resource
         && a.responseStatus !== 'declined' && /^[^\s,;@<>]+@[^\s,;@<>]+\.[^\s,;@<>]+$/.test(a.email));
     return [...new Set(guests.map(a => a.email.toLowerCase()))];
+}
+
+export async function findGuests(meeting) {
+    return guestAddresses(await meetingEvent(meeting));
 }

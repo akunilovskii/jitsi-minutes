@@ -36,9 +36,9 @@ export function messageFor(emails, date, text) {
     return base64(message).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
 }
 
-export async function sendGmail(emails, date, text) {
+export async function sendGmail(emails, date, text, senderId) {
     const raw = messageFor(emails, date, text);
-    const token = await googleToken();
+    const token = await googleToken(false, senderId);
     const response = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
         method: 'POST', redirect: 'error', credentials: 'omit',
         headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },

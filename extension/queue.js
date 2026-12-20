@@ -2,8 +2,8 @@ import { t, language, translatePage } from './language.js';
 import { request, setupAccess } from './access.js';
 import { defaultInstructions } from './openai.js';
 import { meetingSubject, recipientsFrom, sendGmail } from './gmail.js';
-import { googleAccount, googleToken } from './google.js';
-import { planMeeting, calendarTitle, findGuests, roomLink } from './calendar.js';
+import { activeAccount, connectGoogle, knownAccounts, profileAccount, checkGoogleAccess, canListCalendars } from './google.js';
+import { planMeeting, calendarTitle, meetingEvent, nearbyEvents, guestAddresses, roomLink, listCalendars } from './calendar.js';
 
 const store = chrome.storage.local;
 const main = document.querySelector('main');
@@ -15,9 +15,8 @@ document.querySelector('#closeHelp').onclick = () => help.close();
 await setupAccess();
 
 const account = document.querySelector('#account');
-googleAccount().then(({ email }) => {
-    account.textContent = email;
-}).catch(error => { account.textContent = error.message; });
+const profile = await profileAccount().catch(() => null);
+document.querySelector('#profileEmail').textContent = profile?.email || t('Нет подключения');
 const titleField = document.querySelector('#meetingTitle');
 const wave = document.createElement('span');
 wave.className = 'wave';
@@ -36,13 +35,14 @@ const preview = document.querySelector('#roomLink');
 const copy = document.querySelector('#copyRoom');
 const planStatus = document.querySelector('#planStatus');
 let suffix = '';
-const linkOptions = () => ({ start: dateOption.checked ? start.value : '', suffix });
+let savedRoom = '';
+const linkOptions = () => ({ start: dateOption.checked ? start.value : '', suffix, savedRoom });
 function updatePreview() {
     planStatus.textContent = '';
     try {
         if (!titleField.value.trim()) throw Error(t('Введи название для ссылки Jitsi'));
         if (dateOption.checked && !start.validity.valid) throw Error(t('Выбери дату и время встречи.'));
-        preview.textContent = roomLink(titleField.value, linkOptions());
+        preview.textContent = savedRoom || roomLink(titleField.value, linkOptions());
         copy.disabled = plan.disabled = false;
     } catch (error) {
         preview.textContent = error.message;
@@ -56,13 +56,13 @@ dateOption.onchange = () => {
         next.setHours(next.getHours() + 1, 0, 0, 0);
         start.value = new Date(next.getTime() - next.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
     }
-    updatePreview();
+    editPlan();
 };
-start.oninput = updatePreview;
+start.oninput = editPlan;
 const randomSuffix = () => crypto.randomUUID().slice(0, 8);
 randomOption.onchange = () => {
     suffix = randomOption.checked ? randomSuffix() : '';
-    updatePreview();
+    editPlan();
 };
 copy.onclick = async () => {
     try {
@@ -76,20 +76,35 @@ const google = document.querySelector('#google');
 const googleStatus = document.querySelector('#googleStatus');
 const googleHint = document.querySelector('#googleHint');
 const lastMeeting = () => JSON.parse(localStorage.getItem('lastMeeting') || 'null');
-titleField.value = lastMeeting()?.title || '';
 let edited = false;
-titleField.oninput = () => { edited = true; updatePreview(); };
-updatePreview();
+function editPlan() {
+    edited = true;
+    savedRoom = '';
+    updatePreview();
+}
+function restorePlan(meeting) {
+    titleField.value = meeting?.title || '';
+    savedRoom = meeting?.room || '';
+    start.value = meeting?.start || '';
+    dateOption.checked = Boolean(start.value);
+    start.parentElement.hidden = !dateOption.checked;
+    suffix = meeting?.suffix || '';
+    randomOption.checked = Boolean(suffix);
+    edited = false;
+    updatePreview();
+}
+titleField.oninput = editPlan;
+restorePlan(lastMeeting());
 
 async function refreshTitle() {
     const previous = lastMeeting();
     if (edited || !previous || plan.disabled) return;
-    titleField.value = previous.title;
-    updatePreview();
-    if (!localStorage.getItem('calendarSearch')) return;
+    restorePlan(previous);
+    const revision = accountRevision;
+    if (!activeAccount() || !calendars.length) return;
     // Calendar may still have an unsaved draft. Keep the local title in that case.
-    const title = await calendarTitle(previous.room).catch(() => null);
-    if (!title || edited || plan.disabled || lastMeeting()?.room !== previous.room) return;
+    const title = await calendarTitle(previous.room, selectedCalendars()).catch(() => null);
+    if (!title || edited || plan.disabled || revision !== accountRevision || lastMeeting()?.room !== previous.room) return;
     titleField.value = title;
     updatePreview();
     if (title !== previous.title) localStorage.setItem('lastMeeting', JSON.stringify({ ...previous, title }));
@@ -100,10 +115,7 @@ plan.onclick = async () => {
     try {
         const meeting = await planMeeting(titleField.value, linkOptions());
         localStorage.setItem('lastMeeting', JSON.stringify(meeting));
-        titleField.value = meeting.title;
-        edited = false;
-        if (randomOption.checked) suffix = randomSuffix();
-        updatePreview();
+        restorePlan(meeting);
     } catch (error) {
         planStatus.textContent = error.message;
     } finally {
@@ -112,31 +124,124 @@ plan.onclick = async () => {
 };
 window.addEventListener('focus', refreshTitle);
 
-async function updateGoogle(interactive) {
-    if (google.disabled) return;
-    google.disabled = true;
-    googleStatus.textContent = t('Проверяю доступ…');
-    try {
-        await googleToken(interactive);
-        localStorage.setItem('calendarSearch', 'on');
-        googleStatus.textContent = t('Gmail и Google Календарь подключены.');
-        googleHint.textContent = t('Подключено');
-        googleHint.classList.add('ready');
-        google.textContent = t('Проверить доступ');
-        refreshTitle();
-        if (interactive) document.querySelectorAll('.guest-search').forEach(node => node.dispatchEvent(new Event('refresh')));
-    } catch (error) {
-        document.querySelector('#googleSettings').open = true;
-        googleHint.textContent = t('Проверить доступ');
-        googleHint.classList.remove('ready');
-        google.textContent = t('Подключить Google');
-        googleStatus.textContent = interactive ? error.message : t('Нажми «Подключить Google», чтобы разрешить обе операции.');
-    } finally {
-        google.disabled = false;
+const switchGoogle = document.querySelector('#switchGoogle');
+const enableCalendars = document.querySelector('#enableCalendars');
+const otherAccounts = document.querySelector('#otherAccounts');
+const activeEmail = document.querySelector('#activeEmail');
+const signedIn = new Set();
+let accountRevision = 0;
+let calendars = [];
+const calendarFilter = document.querySelector('#calendarFilter');
+const selectedCalendars = () => calendars.filter(c => !calendarFilter.value || calendarFilter.value === c.id);
+
+function refreshMeetings() {
+    accountRevision++;
+    refreshTitle();
+    document.querySelectorAll('.guest-search, .link-recording').forEach(node => node.dispatchEvent(new Event('refresh')));
+}
+
+calendarFilter.onchange = () => {
+    const key = 'calendar:' + activeAccount().id;
+    const addresses = [...document.querySelectorAll('article input[type=email]')];
+    if (addresses.some(input => input.value) && !confirm(t('При смене календаря список получателей будет очищен. Продолжить?'))) {
+        calendarFilter.value = localStorage.getItem(key) || '';
+        return;
+    }
+    clearAddresses(addresses);
+    localStorage.setItem(key, calendarFilter.value);
+    refreshMeetings();
+};
+
+function clearAddresses(addresses) {
+    for (const input of addresses) {
+        input.value = '';
+        input.dispatchEvent(new Event('input'));
     }
 }
-google.onclick = () => updateGoogle(true);
-updateGoogle(false);
+
+function showCalendars(items) {
+    calendars = items;
+    calendarFilter.replaceChildren(new Option(t('Все доступные календари'), ''));
+    for (const item of items) {
+        const label = item.name + (item.primary ? ' · ' + t('Основной') : '');
+        calendarFilter.add(new Option(label, item.id));
+    }
+    const saved = localStorage.getItem('calendar:' + activeAccount().id);
+    if (items.some(item => item.id === saved)) calendarFilter.value = saved;
+    calendarFilter.parentElement.hidden = !items.length || !canListCalendars();
+    refreshMeetings();
+}
+
+function showAccounts() {
+    const selected = activeAccount();
+    enableCalendars.hidden = !selected || canListCalendars();
+    account.textContent = selected?.email || '';
+    activeEmail.textContent = selected?.email || t('Нет подключения');
+    googleHint.textContent = selected?.email || t('Проверить доступ');
+    googleHint.classList.toggle('ready', Boolean(selected));
+    google.textContent = selected ? t('Проверить доступ') : t('Подключить Google');
+    otherAccounts.replaceChildren();
+    const accounts = new Map(knownAccounts().map(item => [item.id, item.email]));
+    if (profile) accounts.set(profile.id, profile.email);
+    for (const id of signedIn) if (!accounts.has(id)) accounts.set(id, t('Подключить новый аккаунт'));
+    accounts.delete(selected?.id);
+    if (accounts.size) {
+        const label = document.createElement('b');
+        label.textContent = t('Другие аккаунты для подключения');
+        otherAccounts.append(label);
+        for (const [id, email] of accounts) {
+            const option = button(otherAccounts, email, () => updateGoogle(true, id));
+            option.className = 'secondary';
+            if (!google.disabled && !signedIn.has(id)) {
+                checkGoogleAccess(id).then(available => {
+                    option.textContent = email + ' · ' + (available ? t('Доступ есть') : t('Проверить доступ'));
+                });
+            }
+        }
+    }
+}
+
+async function updateGoogle(interactive, id, expanded = false) {
+    if (google.disabled) return;
+    const previous = activeAccount();
+    const addresses = [...document.querySelectorAll('article input[type=email]')];
+    if (interactive && previous && previous.id !== id && addresses.some(input => input.value)
+        && !confirm(t('При смене аккаунта список получателей будет очищен. Продолжить?'))) return;
+    google.disabled = switchGoogle.disabled = enableCalendars.disabled = true;
+    googleStatus.textContent = t('Проверяю доступ…');
+    try {
+        const selected = await connectGoogle(interactive, id, expanded);
+        showAccounts();
+        if (selected.id !== previous?.id) {
+            showCalendars([]);
+            if (previous) clearAddresses(addresses);
+        }
+        const items = canListCalendars() ? await listCalendars() : [{ id: 'primary', name: t('Основной'), primary: true }];
+        showCalendars(items.map(item => item.primary ? { ...item, id: 'primary' } : item));
+        googleStatus.textContent = t('Gmail и Google Календарь подключены.');
+    } catch (error) {
+        document.querySelector('#googleSettings').open = true;
+        googleStatus.textContent = interactive || activeAccount() ? error.message : t('Нажми «Подключить Google», чтобы разрешить обе операции.');
+    } finally {
+        google.disabled = switchGoogle.disabled = enableCalendars.disabled = false;
+        showAccounts();
+    }
+}
+google.onclick = () => updateGoogle(true, activeAccount()?.id);
+enableCalendars.onclick = () => updateGoogle(true, activeAccount()?.id, true);
+switchGoogle.onclick = () => updateGoogle(true);
+document.querySelector('#addGoogle').onclick = async () => {
+    const remember = ({ id }, connected) => {
+        if (!connected) return;
+        chrome.identity.onSignInChanged.removeListener(remember);
+        signedIn.add(id);
+        showAccounts();
+    };
+    chrome.identity.onSignInChanged.addListener(remember);
+    setTimeout(() => chrome.identity.onSignInChanged.removeListener(remember), 300000);
+    await chrome.tabs.create({ url: 'https://accounts.google.com/AddSession' });
+};
+updateGoogle(false, knownAccounts()[0]?.id || profile?.id);
 
 const instructions = document.querySelector('#instructions');
 const promptStatus = document.querySelector('#promptStatus');
@@ -254,18 +359,86 @@ function recipientCheckbox(recipients, email) {
     return check;
 }
 
-function calendarGuests(row, meta, recipients) {
+function linkedEvent(meta) {
+    const link = meta.calendarEvents?.[activeAccount()?.id];
+    return selectedCalendars().some(c => c.id === link?.calendarId) ? link : undefined;
+}
+
+function sameLink(a, b) {
+    return a?.calendarId === b?.calendarId && a?.eventId === b?.eventId;
+}
+
+async function saveEventId(id, meta, event, revision) {
+    // A lookup may finish after transcription, deletion or a selection in another tab.
+    await navigator.locks.request(id, async () => {
+        const current = (await store.get(id))[id];
+        if (!current || current.sent || accountRevision !== revision || !sameLink(linkedEvent(current), linkedEvent(meta))) {
+            throw Error(t('Запись изменилась. Обнови страницу.'));
+        }
+        const calendarEvents = { ...current.calendarEvents, [activeAccount().id]: { calendarId: event.calendarId, eventId: event.id } };
+        await store.set({ [id]: { ...current, calendarEvents } });
+        meta.calendarEvents = calendarEvents;
+    });
+}
+
+function calendarGuests(row, id, meta, recipients) {
     const result = document.createElement('div');
     const search = button(row, t('Найти гостей в календаре'), () => lookup(true));
-    search.className = 'secondary guest-search';
-    search.addEventListener('refresh', () => lookup(false));
-    row.append(result);
-    async function lookup(interactive) {
-        search.disabled = true;
+    const choose = button(row, t('Выбрать событие'), async () => {
+        const revision = accountRevision;
+        search.disabled = choose.disabled = true;
         result.textContent = t('Ищу встречу в календаре…');
         try {
-            const guests = await findGuests(meta);
+            if (!calendars.length) throw Error(t('Сначала подключи Google в настройках.'));
+            const events = await nearbyEvents(meta.date, selectedCalendars());
+            if (revision !== accountRevision) return;
+            result.textContent = events.length ? t('Выбери событие для этой записи.') : t('В выбранных календарях нет встреч в пределах суток от записи.');
+            for (const event of events) {
+                const label = [event.calendarName, new Date(event.start).toLocaleString(language()), event.title, ...event.rooms].filter(Boolean).join(' · ');
+                button(result, label, () => lookup(true, { eventId: event.id, calendarId: event.calendarId })).className = 'secondary';
+            }
+        } catch (error) {
+            if (revision === accountRevision) result.textContent = error.message;
+        } finally {
+            if (revision === accountRevision) search.disabled = choose.disabled = false;
+        }
+    });
+    choose.className = 'secondary';
+    search.className = 'secondary guest-search';
+    search.addEventListener('refresh', () => {
+        search.disabled = false;
+        recipients.readOnly = false;
+        result.replaceChildren();
+        choose.disabled = false;
+        if (calendars.length) lookup(false);
+    });
+    row.append(result);
+    async function lookup(interactive, link = linkedEvent(meta)) {
+        if (search.disabled) return;
+        const revision = accountRevision;
+        const selected = activeAccount();
+        const changing = link && !sameLink(link, linkedEvent(meta));
+        if (changing && recipients.value && !confirm(t('При смене события список получателей будет очищен. Продолжить?'))) return;
+        if (changing) recipients.readOnly = true;
+        search.disabled = choose.disabled = true;
+        result.textContent = t('Ищу встречу в календаре…');
+        try {
+            if (!selected || !calendars.length) throw Error(t('Сначала подключи Google в настройках.'));
+            const event = await meetingEvent({ room: meta.room, date: meta.date, ...link }, selectedCalendars());
+            if (!row.isConnected || revision !== accountRevision) return;
+            if (event.id && (!link || changing)) {
+                await saveEventId(id, meta, event, revision);
+                if (revision !== accountRevision) return;
+                if (changing) {
+                    recipients.value = '';
+                    recipients.dispatchEvent(new Event('input'));
+                }
+            }
+            const guests = guestAddresses(event);
             result.textContent = guests.length ? t('Приглашённые могли не присутствовать. Отметь получателей.') : t('В событии нет доступных адресов гостей.');
+            const linked = document.createElement('p');
+            linked.textContent = [selected.email, event.calendarName, event.summary, event.start?.dateTime && new Date(event.start.dateTime).toLocaleString(language())].filter(Boolean).join(' · ');
+            result.prepend(linked);
             for (const email of guests) {
                 const label = document.createElement('label');
                 const check = recipientCheckbox(recipients, email);
@@ -273,12 +446,16 @@ function calendarGuests(row, meta, recipients) {
                 result.append(document.createElement('br'), label);
             }
         } catch (error) {
-            result.textContent = interactive ? error.message : t('Не удалось получить гостей автоматически. Нажми «Найти гостей в календаре» для проверки.');
+            if (revision !== accountRevision) return;
+            result.textContent = [selected?.email, interactive ? error.message : t('Не удалось получить гостей автоматически. Нажми «Найти гостей в календаре» для проверки.')].filter(Boolean).join(' · ');
         } finally {
-            search.disabled = false;
+            if (revision === accountRevision) {
+                recipients.readOnly = false;
+                search.disabled = choose.disabled = false;
+            }
         }
     }
-    if (localStorage.getItem('calendarSearch')) lookup(false);
+    if (calendars.length) lookup(false);
 }
 
 function button(row, label, action) {
@@ -305,6 +482,11 @@ async function show() {
         if (!meta.complete) title.append(document.createTextNode(' ' + t('· не завершена')));
         const status = document.createElement('output');
         row.append(title, status);
+        if (meta.room) {
+            const room = document.createElement('p');
+            room.textContent = meta.room;
+            row.append(room);
+        }
         const exclusive = task => navigator.locks.request(id, { ifAvailable: true }, async lock => {
             if (!lock) return;
             row.querySelectorAll('button').forEach(b => b.disabled = true);
@@ -320,6 +502,17 @@ async function show() {
         if (meta.sent) {
             status.textContent = t('Письмо отправлено через Gmail');
         } else if (!meta.minutes) {
+            const linkRecording = () => {
+                if (!meta.complete || !meta.room || linkedEvent(meta) || !calendars.length) return;
+                const revision = accountRevision;
+                // Try as soon as the recording is ready. The recipient panel retries with visible errors.
+                meetingEvent({ room: meta.room, date: meta.date }, selectedCalendars()).then(event => {
+                    if (event.id && row.isConnected) return saveEventId(id, meta, event, revision);
+                }).catch(() => {});
+            };
+            row.classList.add('link-recording');
+            row.addEventListener('refresh', linkRecording);
+            linkRecording();
             button(row, t('Обработать через OpenAI'), () => {
                 if (!meta.complete && !confirm(t('Убедись, что вкладка записи закрыта. Обработать неполную запись?'))) return;
                 exclusive(() => processMeeting(id, status));
@@ -356,17 +549,19 @@ async function show() {
                     row.append(label, document.createElement('br'));
                 }
             }
-            if (meta.room) calendarGuests(row, meta, recipients);
+            calendarGuests(row, id, meta, recipients);
             row.append(recipients);
             button(row, t('Отправить через Gmail'), () => {
                 if (!recipients.reportValidity()) return;
                 exclusive(async () => {
                     const emails = recipientsFrom(recipients.value);
                     const body = draft.value;
-                    if (!confirm(t('Отправить этот протокол через Gmail скрытой копией?') + '\n' + emails.join('\n'))) {
+                    const sender = activeAccount();
+                    if (!sender) throw Error(t('Сначала подключи Google в настройках.'));
+                    if (!confirm(t('Отправить этот протокол через Gmail скрытой копией?') + '\n' + t('Отправитель') + ' · ' + sender.email + '\n\n' + emails.join('\n'))) {
                         throw Error(t('Отправка отменена'));
                     }
-                    await sendGmail(emails, meta.date, body);
+                    await sendGmail(emails, meta.date, body, sender.id);
                     await store.set({ [id]: { ...meta, sent: true, minutes: body } });
                 });
             });

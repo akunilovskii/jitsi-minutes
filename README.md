@@ -12,13 +12,15 @@ A Chrome extension that records Jitsi meetings and drafts minutes in English or 
 4. Check names, decisions and tasks before sharing the minutes. Speaker names depend on the tracks and names Jitsi provides.
 5. Copy the result or connect Google. Check the recipients before you send. A calendar invitation does not prove attendance.
 
-Google access is optional. The extension reads your primary calendar to match the room and suggest guests. Gmail sends the minutes after you confirm. Google authorization for the store version is pending verification.
+Google access is optional. Open **Google Calendar and Gmail** to check the sender address and switch accounts. Chrome may select the same account again. In that case, sign in to another Google account from the settings panel and return to connect it. The extension searches your primary calendar by default. Choose **Connect all calendars** to include shared calendars or select a specific calendar. Gmail sends the minutes after you confirm. Google authorization for the store version is pending verification.
+
+The planner keeps the last Jitsi link, including its date and random suffix. To generate a new suffix, turn the option off and on again. Each recording shows its own room. The extension saves the matched calendar and event IDs for each account so later lookups follow changes to the event. Use **Choose event** to link a recording to a timed event within 24 hours of the recording, including an invitation from someone else.
 
 [Privacy policy](https://akunilovskii.github.io/jitsi-minutes/privacy.html) · [Project website](https://akunilovskii.github.io/jitsi-minutes/)
 
 ## Models and instructions
 
-Version 0.9.3 uses GPT-6.1 Terra for meeting recaps by default. You can also choose Luna, Sol, Astra or an older model. Speech recognition has its own setting. Automatic switching tries a compatible replacement only when OpenAI returns HTTP 404 with model_not_found. The extension saves the first working choice. Prices can differ.
+Version 0.9.4 uses GPT-6.1 Terra for meeting recaps by default. You can also choose Luna, Sol, Astra or an older model. Speech recognition has its own setting. Automatic switching tries a compatible replacement only when OpenAI returns HTTP 404 with model_not_found. The extension saves the first working choice. Prices can differ.
 
 A friendly conversation gets a short note. For work meetings, the recap lists decisions and tasks with names and dates only when people mention them. You can edit the instructions and save them in Chrome. To follow the interface language again, restore the default instructions and save.
 
@@ -38,7 +40,7 @@ The project website is served by GitHub Pages from the main branch. Keep the ver
 
 Use Node.js 22.12 or later. Run the following from the repository root.
 
-    node --test calendar.test.mjs gmail.test.mjs models.test.mjs
+    node --test calendar.test.mjs google.test.mjs gmail.test.mjs models.test.mjs
 
 The optional browser test requires Chrome and playwright-core.
 
