@@ -6,18 +6,14 @@
     root.innerHTML = `
         <style>
             :host {
-                all: initial; position: fixed; top: 0; left: 12px; z-index: 2147483647;
+                all: initial; position: relative; flex: none; align-self: center; margin-right: 8px;
                 display: block; width: max-content; max-width: calc(100vw - 8px);
                 color: #1a1c1b; font: 13px/1.4 "Segoe UI", system-ui, sans-serif;
             }
-            :host([docked]) { position: relative; inset: auto; flex: none; margin-right: 8px; z-index: 1 }
+            :host([stacked]) { margin: 0 auto 6px }
+            :host-context(#new-toolbox:not(.visible)) { visibility: hidden }
             * { box-sizing: border-box }
-            section, .details {
-                background: #fff; border: 1px solid #e5e4e1; border-radius: 12px;
-                box-shadow: 0 3px 16px #17182024;
-            }
-            section { padding: 5px; max-height: 100dvh; overflow: auto }
-            :host([docked]) section { overflow: visible; padding: 3px; box-shadow: none }
+            section, .details { background: #fff; border: 1px solid #e5e4e1; border-radius: 12px; padding: 3px }
             .controls { display: flex; align-items: center; gap: 5px }
             button {
                 display: inline-flex; justify-content: center; align-items: center; gap: 6px;
@@ -38,19 +34,13 @@
             #record::before { content: ""; flex: none; width: 9px; height: 9px; background: currentColor; border-radius: 50% }
             #record[aria-pressed=true]::before { border-radius: 2px }
             button:disabled { opacity: .58; cursor: default }
-            #grip {
-                padding: 0; flex: 0 0 18px; color: #98999f; background: none;
-                touch-action: none; user-select: none; cursor: grab;
+            .details {
+                position: absolute; bottom: calc(100% + 8px); left: 0; width: 100%;
+                padding: 0 5px 5px; box-shadow: 0 3px 16px #17182024; overflow-wrap: anywhere;
             }
-            #grip::before { content: ""; width: 12px; height: 18px; background: radial-gradient(circle, currentColor 1.3px, transparent 1.6px) 0 0 / 6px 6px }
-            #grip:hover { color: #393b41; background: #f5f5f4 }
-            #grip:active { cursor: grabbing }
-            .details { border: 0; box-shadow: none; max-width: min(360px, 92vw); overflow-wrap: anywhere }
-            .details:has(small[hidden] + output:empty) { display: none }
-            :host([docked]) .details { position: absolute; bottom: calc(100% + 8px); left: 0; width: 100%; padding: 0 5px 5px; box-shadow: 0 3px 16px #17182024 }
-            :host([docked]):host-context(#new-toolbox:not(.visible)) { visibility: hidden }
+            .details:has(small:empty + output:empty) { display: none }
             small, output { display: block; font-size: 12px; color: #52545c; padding: 6px 7px 2px }
-            small[hidden], output:empty { display: none }
+            small:empty, output:empty { display: none }
             section:has([aria-pressed=true]) small { color: #b91027; font-weight: 600 }
             output { max-height: 32vh; overflow: auto; font-variant-numeric: tabular-nums }
             output div { padding: 3px 0; border-top: 1px solid #eee }
@@ -61,17 +51,14 @@
         </style>
         <section aria-label="Jitsi Minutes">
             <div class="controls">
-                <button id="grip" type="button"></button>
                 <button id="check" type="button">Проверить звук</button>
                 <button id="record" type="button" aria-pressed="false">Записать</button>
             </div>
             <div class="details">
-                <small role="status" hidden></small>
+                <small role="status"></small>
                 <output aria-live="off"></output>
             </div>
         </section>`;
-    document.body.append(host);
-    const grip = root.querySelector('#grip');
     const button = root.querySelector('#check');
     const output = root.querySelector('output');
     const meters = new Map();
@@ -100,20 +87,13 @@
         "Сначала войди в конференцию": "Join the meeting first",
         "Участники согласились на запись и обработку в OpenAI? Предупреди их сам, включая тех, кто присоединится позже.": "Has everyone agreed to recording and processing by OpenAI? Inform everyone, including anyone who joins later.",
         "Завершить запись": "Stop recording",
-        "Идёт запись": "Recording",
-        "Перетащи панель. Двойной щелчок вернёт её на место.": "Drag to move. Double-click to reset."
+        "Идёт запись": "Recording"
     };
     let useEnglish = false;
     const label = value => useEnglish ? english[value] : value;
-    function updateGrip() {
-        grip.title = label('Перетащи панель. Двойной щелчок вернёт её на место.');
-        grip.setAttribute('aria-label', grip.title);
-    }
-    updateGrip();
     window.addEventListener('message', event => {
         if (event.source !== window || event.origin !== location.origin || event.data?.channel !== 'jitsi-minutes:language') return;
         useEnglish = event.data.language === 'en';
-        updateGrip();
         for (const element of [button, record, status]) {
             const key = Object.keys(english).find(key => element.textContent === key || element.textContent === english[key]);
             if (key) element.textContent = label(key);
@@ -127,82 +107,37 @@
     let incomplete = false;
     const send = (type, fields = {}) => window.postMessage({ channel: 'jitsi-probe:write', type, ...fields }, location.origin);
 
-    // Jitsi remounts the toolbar and hides it when the pointer is idle.
-    const toolbarSelector = '#new-toolbox .toolbox-content-items';
-    let position;
-    let drag;
+    // Keep the controls inside Jitsi's toolbar, including when React replaces it.
+    const selector = '#new-toolbox .toolbox-content-items';
     let toolbar;
     const resize = new ResizeObserver(placePanel);
-    resize.observe(host);
-
     function placePanel() {
-        const current = document.querySelector(toolbarSelector);
+        const current = document.querySelector(selector);
         if (current !== toolbar) {
-            if (toolbar) resize.unobserve(toolbar);
+            resize.disconnect();
             toolbar = current;
-            if (toolbar) resize.observe(toolbar);
+            if (!toolbar) {
+                host.remove();
+                return;
+            }
+            resize.observe(toolbar.closest('.toolbox-content') || toolbar);
         }
-        const controlsWidth = toolbar ? Array.from(toolbar.children).reduce((sum, node) =>
-            sum + (node === host || !node.offsetWidth ? 0 : node.offsetWidth + 12), 0) : 0;
-        const available = toolbar?.closest('.toolbox-content')?.clientWidth || innerWidth;
-        // Reserve room for the longer stop label so starting a recording never undocks the panel.
-        const dock = !position && toolbar && (controlsWidth
-            ? available >= controlsWidth + 440
-            : host.parentNode === toolbar);
-        if (dock) {
-            host.setAttribute('docked', '');
-            host.style.removeProperty('left');
-            host.style.removeProperty('top');
-            if (host.parentNode !== toolbar) toolbar.prepend(host);
-        } else {
-            host.removeAttribute('docked');
-            if (host.parentNode !== document.body) document.body.append(host);
-            host.style.left = Math.max(0, Math.min(position?.x ?? 12, innerWidth - host.offsetWidth)) + 'px';
-            host.style.top = Math.max(0, Math.min(position?.y ?? 0, innerHeight - host.offsetHeight)) + 'px';
-        }
+        if (!toolbar) return;
+        const wrapper = toolbar.closest('.toolbox-content-wrapper');
+        const available = toolbar.closest('.toolbox-content')?.clientWidth || innerWidth;
+        const used = Array.from(toolbar.children).reduce((sum, node) =>
+            sum + (node === host || !node.offsetWidth ? 0 : node.offsetWidth + 12), 0);
+        // Reserve space for the longer stop label without pushing out the hangup button.
+        const stacked = Boolean(wrapper && available < used + 440);
+        const target = stacked ? wrapper : toolbar;
+        host.toggleAttribute('stacked', stacked);
+        if (host.parentNode !== target) target.prepend(host);
     }
-
-    grip.onpointerdown = event => {
-        if (event.button !== 0 || !event.isPrimary) return;
-        const rect = host.getBoundingClientRect();
-        drag = { id: event.pointerId, x: event.clientX, y: event.clientY, left: rect.left, top: rect.top };
-        grip.setPointerCapture(event.pointerId);
-    };
-    grip.onpointermove = event => {
-        if (event.pointerId !== drag?.id) return;
-        const dx = event.clientX - drag.x;
-        const dy = event.clientY - drag.y;
-        if (!drag.moved && Math.hypot(dx, dy) < 4) return;
-        drag.moved = true;
-        position = { x: drag.left + dx, y: drag.top + dy };
-        placePanel();
-        // Reparenting from the toolbox releases pointer capture.
-        if (!grip.hasPointerCapture(event.pointerId)) grip.setPointerCapture(event.pointerId);
-    };
-    grip.onpointerup = grip.onpointercancel = () => { drag = null; };
-    grip.ondblclick = () => { position = null; placePanel(); };
-    grip.onkeydown = event => {
-        const steps = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
-        const step = steps[event.key];
-        if (!step && !['Enter', ' '].includes(event.key)) return;
-        event.preventDefault();
-        event.stopPropagation();
-        const rect = host.getBoundingClientRect();
-        position = step ? { x: rect.left + step[0] * 12, y: rect.top + step[1] * 12 } : null;
-        placePanel();
-        grip.focus({ preventScroll: true });
-    };
-    window.addEventListener('resize', placePanel);
     const layout = new MutationObserver(changes => {
-        if (!host.isConnected || (toolbar && !toolbar.isConnected) ||
-            changes.some(change => change.target === toolbar) ||
-            (!toolbar && document.querySelector(toolbarSelector))) placePanel();
+        if (!toolbar || !toolbar.isConnected || !host.isConnected ||
+            changes.some(change => change.target === toolbar)) placePanel();
     });
     layout.observe(document.body, { childList: true, subtree: true });
-    new MutationObserver(() => {
-        status.hidden = !status.textContent;
-        placePanel();
-    }).observe(status, { childList: true });
     placePanel();
 
     function capture(track, name, owner, quiet) {

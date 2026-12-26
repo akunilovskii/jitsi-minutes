@@ -30,9 +30,8 @@ test('Saved instructions and transcript survive a failed summary', async () => {
             contentType: 'text/html', body: '<html><body>Test</body></html>'
         }));
         await room.goto('https://meet.jit.si/LanguageTest');
-        await room.getByText('Записать', { exact: true }).waitFor();
         const panel = room.locator('jitsi-probe');
-        assert.equal((await panel.boundingBox()).y, 0);
+        assert.equal(await panel.count(), 0);
         await room.evaluate(() => {
             const toolbar = document.createElement('div');
             toolbar.id = 'new-toolbox';
@@ -40,17 +39,18 @@ test('Saved instructions and transcript survive a failed summary', async () => {
             toolbar.innerHTML = '<div class="toolbox-content-items" style="display:flex"><button>Audio</button></div>';
             document.body.append(toolbar);
         });
-        await room.locator('#new-toolbox jitsi-probe[docked]').waitFor();
+        await room.locator('#new-toolbox jitsi-probe').waitFor();
         await room.locator('#new-toolbox').evaluate(node => node.classList.remove('visible'));
         assert.equal(await panel.isVisible(), false);
         await room.locator('#new-toolbox').evaluate(node => node.classList.add('visible'));
         assert.equal(await panel.isVisible(), true);
-        await room.locator('#grip').press('ArrowDown');
-        await room.locator('body > jitsi-probe').waitFor();
-        await room.locator('#grip').press('Enter');
-        await room.locator('#new-toolbox jitsi-probe[docked]').waitFor();
-        await room.locator('#new-toolbox').evaluate(node => node.remove());
-        await room.locator('body > jitsi-probe').waitFor();
+        await room.locator('#new-toolbox').evaluate(node => {
+            window.toolbar = node;
+            node.remove();
+        });
+        await panel.waitFor({ state: 'detached' });
+        await room.evaluate(() => document.body.append(window.toolbar));
+        await room.locator('#new-toolbox jitsi-probe').waitFor();
         assert.equal(await panel.count(), 1);
         await page.click('[data-lang=en]');
         await room.getByText('Record', { exact: true }).waitFor();
