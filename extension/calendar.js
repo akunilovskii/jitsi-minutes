@@ -34,14 +34,15 @@ export async function planMeeting(title, options) {
     }
     const room = options.savedRoom || roomLink(title, options);
     if (!roomKey(room)) throw Error(t('У записи нет ссылки на комнату.'));
-    const { accountId, eventId } = options;
+    const { accountId, eventId, duration = 90 } = options;
+    if (![15, 30, 60, 90].includes(duration)) throw Error(t('Проверь данные встречи.'));
     if (!/^[a-v0-9]{32}$/.test(eventId)) throw Error(t('Проверь данные встречи.'));
     const token = await calendarWriteToken(accountId);
     const event = {
         id: eventId, summary: title, location: room,
         description: t('Присоединиться к встрече в Jitsi:') + '\n' + room,
         start: { dateTime: start.toISOString() },
-        end: { dateTime: new Date(start.getTime() + 90 * 60000).toISOString() },
+        end: { dateTime: new Date(start.getTime() + duration * 60000).toISOString() },
         guestsCanModify: false, guestsCanSeeOtherGuests: true
     };
     const path = eventsPath('primary');
@@ -53,13 +54,14 @@ export async function planMeeting(title, options) {
     if (!response.ok && response.status !== 409) throw Error(t('Google Календарь HTTP') + ' ' + response.status);
     // A retry after a lost response must resolve the original event.
     const saved = response.status === 409
-        ? await calendarRequest(token, new URLSearchParams({ fields: eventFields }), path + '/' + eventId)
+        ? await calendarRequest(token, new URLSearchParams({ fields: eventFields + ',end' }), path + '/' + eventId)
         : await response.json();
     if (saved.id !== eventId || saved.status === 'cancelled' || saved.location !== room ||
-        Date.parse(saved.start?.dateTime) !== start.getTime() || saved.summary !== title) {
+        Date.parse(saved.start?.dateTime) !== start.getTime() ||
+        Date.parse(saved.end?.dateTime) !== Date.parse(event.end.dateTime) || saved.summary !== title) {
         throw Error(t('Проверь данные встречи.'));
     }
-    return { accountId, eventId, calendarId: 'primary', room, title, start: options.start,
+    return { accountId, eventId, calendarId: 'primary', room, title, start: options.start, duration,
         suffix: options.suffix || '', includeDate: options.includeDate ?? true };
 }
 

@@ -67,6 +67,15 @@ test('Select a verified Google identity independently of the Chrome profile', as
     assert.ok(created.description.includes(created.location));
     assert.equal(Date.parse(created.end.dateTime) - Date.parse(created.start.dateTime), 5400000);
     assert.deepEqual(await planMeeting('Team', options), meeting);
+    await assert.rejects(planMeeting('Team', { ...options, duration: 15 }), /Проверь данные/);
+    await assert.rejects(planMeeting('Team', { ...options, duration: 45 }), /Проверь данные/);
+    for (const duration of [15, 30, 60, 90]) {
+        created = null;
+        const scheduled = await planMeeting('Team', { ...options, duration, start: '2099-01-01T23:50' });
+        assert.equal(scheduled.duration, duration);
+        assert.equal(scheduled.room, meeting.room);
+        assert.equal(Date.parse(created.end.dateTime) - Date.parse(created.start.dateTime), duration * 60000);
+    }
     await assert.rejects(planMeeting('Other', options), /Проверь данные/);
     await assert.rejects(planMeeting('Team', { ...options, accountId: first.id }), /подключи Google/);
     await assert.rejects(planMeeting('Team', { ...options, start: '2000-01-01T10:00' }), /будущем/);

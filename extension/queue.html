@@ -12,11 +12,20 @@
 <label class="field">Дата<input id="meetingDate" type="date" required></label>
 <label class="field">Время<input id="meetingTime" type="time" required></label></div>
 <div id="recentTitles" hidden></div>
+<fieldset class="duration">
+<legend>Длительность</legend>
+<div>
+<label><input type="radio" name="duration" value="15">15 мин</label>
+<label><input type="radio" name="duration" value="30">30 мин</label>
+<label><input type="radio" name="duration" value="60">60 мин</label>
+<label><input type="radio" name="duration" value="90" checked>90 мин</label>
+</div>
+</fieldset>
 <div class="choices">
 <label><input id="addDate" type="checkbox">Добавить дату в ссылку</label>
 <label><input id="addRandom" type="checkbox">Сделать ссылку уникальной</label>
 </div>
-<p>Основной календарь · 90 минут</p>
+<p>Основной календарь</p>
 <div class="actions">
 <div class="link"><svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7 .5l4-4A5 5 0 0 0 14 2.5l-2 2M14 11a5 5 0 0 0-7-.5l-4 4A5 5 0 0 0 10 21.5l2-2"/></svg><span id="roomLink"></span>
 <button id="copyRoom" aria-label="Скопировать ссылку" title="Скопировать ссылку"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2"/></svg></button></div>
@@ -89,7 +98,7 @@
 <ol>
 <li><b>Подключи OpenAI.</b> Открой «Доступ к OpenAI». Вставь ключ OpenAI или введи пароль, если ключ уже сохранён. Обработка платная.</li>
 <li><b>Подключи Google.</b> Открой «Google Календарь и Gmail». Нажми «Подключить Google». Разреши чтение календаря и отправку писем. Для поиска за пределами основного календаря нажми «Подключить все календари».</li>
-<li><b>Пригласи гостей.</b> Введи название. Выбери дату и время. Нажми «Запланировать». Встреча появится в основном календаре на 90 минут. Отправь ссылку приглашённым. Любой, у кого есть ссылка, может присоединиться. Уже есть ссылка Jitsi? Сразу открой её.</li>
+<li><b>Пригласи гостей.</b> Введи название. Выбери дату, время и длительность. Нажми «Запланировать». Встреча появится в основном календаре. Отправь ссылку приглашённым. Любой, у кого есть ссылка, может присоединиться. Уже есть ссылка Jitsi? Сразу открой её.</li>
 <li><b>Начни запись.</b> Войди в комнату. Получи согласие всех на запись и обработку в OpenAI. Спроси и тех, кто придёт позже. Нажми «Проверить звук», затем «Записать».</li>
 <li><b>Останови запись.</b> Перед выходом нажми «Завершить запись». Откроется очередь.</li>
 <li><b>Получи протокол.</b> Нажми «Обработать через OpenAI». Не закрывай окно до конца обработки. Проверь текст.</li>
@@ -102,7 +111,7 @@
 <ol>
 <li><b>Connect OpenAI.</b> Open “OpenAI access”. Paste your OpenAI key or enter your password if you saved the key earlier. OpenAI charges for processing.</li>
 <li><b>Connect Google.</b> Open “Google Calendar and Gmail”. Select “Connect Google”. Allow calendar access and email sending. To search beyond your primary calendar, select “Connect all calendars”.</li>
-<li><b>Invite guests.</b> Enter a title. Choose a date and time. Select “Schedule”. A 90-minute event is saved to your primary calendar. Share the invitation only with trusted guests. Already have a Jitsi link? Open it instead.</li>
+<li><b>Invite guests.</b> Enter a title. Choose the date, time and duration. Select “Schedule”. The event is saved to your primary calendar. Share the invitation only with trusted guests. Already have a Jitsi link? Open it instead.</li>
 <li><b>Start recording.</b> Join the room. Ask everyone to agree to recording and processing by OpenAI. Ask late arrivals too. Select “Check audio”, then “Record”.</li>
 <li><b>Stop recording.</b> Select “Stop recording” before you leave. The queue will open.</li>
 <li><b>Get your minutes.</b> Select “Process with OpenAI”. Keep this window open until processing finishes. Review the text.</li>

@@ -40,6 +40,7 @@ const dateOption = document.querySelector('#addDate');
 const randomOption = document.querySelector('#addRandom');
 const meetingDate = document.querySelector('#meetingDate');
 const meetingTime = document.querySelector('#meetingTime');
+const durations = [...document.querySelectorAll('input[name="duration"]')];
 const preview = document.querySelector('#roomLink');
 const copy = document.querySelector('#copyRoom');
 const planStatus = document.querySelector('#planStatus');
@@ -47,6 +48,7 @@ let suffix = '';
 let savedRoom = '';
 const linkOptions = () => ({
     start: meetingDate.value + 'T' + meetingTime.value,
+    duration: Number(durations.find(input => input.checked).value),
     includeDate: dateOption.checked, suffix, savedRoom
 });
 function updatePreview() {
@@ -64,11 +66,13 @@ function updatePreview() {
     if (scheduling) plan.disabled = true;
 }
 dateOption.onchange = editPlan;
-meetingDate.oninput = meetingTime.oninput = event => {
+function editTiming(event) {
     edited = true;
     if (event.target === meetingDate && dateOption.checked) savedRoom = '';
     updatePreview();
-};
+}
+meetingDate.oninput = meetingTime.oninput = editTiming;
+for (const input of durations) input.onchange = editTiming;
 const randomSuffix = () => crypto.randomUUID().slice(0, 8);
 randomOption.onchange = () => {
     suffix = randomOption.checked ? randomSuffix() : '';
@@ -113,7 +117,7 @@ function showHistory(id) {
 
 function showInvitation(meeting) {
     if (meeting && (meeting.room !== preview.textContent || meeting.start !== linkOptions().start ||
-        meeting.title !== titleField.value.trim())) meeting = null;
+        (meeting.duration ?? 90) !== linkOptions().duration || meeting.title !== titleField.value.trim())) meeting = null;
     displayedEventId = meeting?.eventId;
     const link = meeting?.invite || '';
     invitation.hidden = !meeting?.eventId;
@@ -138,6 +142,8 @@ function restorePlan(meeting) {
     const localStart = meeting?.start || new Date(next.getTime() - next.getTimezoneOffset() * 60000).toISOString();
     meetingDate.value = localStart.slice(0, 10);
     meetingTime.value = localStart.slice(11, 16);
+    const selected = durations.find(input => Number(input.value) === meeting?.duration);
+    (selected || durations.find(input => input.defaultChecked)).checked = true;
     dateOption.checked = meeting?.includeDate ?? Boolean(meeting?.start);
     suffix = meeting?.suffix || '';
     randomOption.checked = Boolean(suffix);
@@ -227,9 +233,12 @@ async function schedule(retry) {
             planStatus.textContent = t('Создаю встречу…');
             const room = preview.textContent;
             const pendingKey = 'pendingMeeting:' + id;
-            const fingerprint = JSON.stringify([title, options.start, room]);
+            // Preserve the existing retry key for 90-minute events from version 0.9.7.
+            const fingerprint = JSON.stringify(options.duration === 90
+                ? [title, options.start, room] : [title, options.start, room, options.duration]);
             const pending = JSON.parse(localStorage.getItem(pendingKey) || 'null');
-            if (meeting?.eventId && meeting.start === options.start && meeting.room === room && meeting.title === title) {
+            if (meeting?.eventId && meeting.start === options.start && meeting.room === room &&
+                (meeting.duration ?? 90) === options.duration && meeting.title === title) {
                 edited = false;
             } else {
                 const eventId = pending?.fingerprint === fingerprint ? pending.eventId : crypto.randomUUID().replaceAll('-', '');
