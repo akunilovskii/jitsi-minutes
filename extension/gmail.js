@@ -22,11 +22,17 @@ export function meetingSubject(date) {
     return t('Итоги встречи') + ' ' + new Date(date).toLocaleDateString(language());
 }
 
-export function messageFor(emails, date, text) {
+export function draftAddress(value, date, mode = 'bcc') {
+    const field = mode === 'cc' ? 'cc' : 'bcc';
+    const addresses = recipientsFrom(value).map(encodeURIComponent).join(',');
+    return 'mailto:?' + field + '=' + addresses + '&subject=' + encodeURIComponent(meetingSubject(date));
+}
+
+export function messageFor(emails, date, text, mode = 'bcc') {
     if (!text.trim()) throw Error(t('Письмо пустое'));
     const subject = meetingSubject(date);
     const message = [
-        'Bcc: ' + recipientsFrom(emails.join(',')).join(',\r\n '),
+        (mode === 'cc' ? 'Cc: ' : 'Bcc: ') + recipientsFrom(emails.join(',')).join(',\r\n '),
         'Subject: =?UTF-8?B?' + base64(subject) + '?=',
         'MIME-Version: 1.0',
         'Content-Type: text/plain; charset=UTF-8',
@@ -36,8 +42,8 @@ export function messageFor(emails, date, text) {
     return base64(message).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
 }
 
-export async function sendGmail(emails, date, text, senderId) {
-    const raw = messageFor(emails, date, text);
+export async function sendGmail(emails, date, text, senderId, mode = 'bcc') {
+    const raw = messageFor(emails, date, text, mode);
     const token = await googleToken(false, senderId);
     const response = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
         method: 'POST', redirect: 'error', credentials: 'omit',

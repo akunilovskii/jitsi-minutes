@@ -39,3 +39,9 @@ export function estimateMeeting(rows, response) {
         ? rows.reduce((sum, row) => sum + row.audioCost, 0) : null;
     return { audio, minutes: estimateMinutes(response) };
 }
+
+export function addMinutesCost(cost, response) {
+    const next = estimateMinutes(response);
+    const minutes = Number.isFinite(cost?.minutes) && next !== null ? cost.minutes + next : null;
+    return { audio: cost?.audio ?? null, minutes, runs: (cost?.runs ?? 1) + 1 };
+}

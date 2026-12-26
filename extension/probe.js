@@ -103,7 +103,6 @@
     const pending = new Set();
     let started = null;
     let conference;
-    let lastRoster = '';
     let incomplete = false;
     const send = (type, fields = {}) => window.postMessage({ channel: 'jitsi-probe:write', type, ...fields }, location.origin);
 
@@ -229,16 +228,6 @@
         const state = window.APP?.store?.getState();
         if (started !== null && state?.['features/base/conference']?.conference !== conference) finish();
         const people = state?.['features/base/participants'];
-        if (started !== null && people?.remote?.values) {
-            const roster = Array.from(people.remote.values())
-                .filter(p => !p.fakeParticipant && !p.isFakeParticipant && p.id)
-                .map(p => ({ id: p.id, name: p.name || p.displayName || label('Без имени'), email: p.email || '' }));
-            const snapshot = JSON.stringify(roster);
-            if (snapshot !== lastRoster) {
-                send('participants', { roster });
-                lastRoster = snapshot;
-            }
-        }
         const tracks = state?.['features/base/tracks'];
         const active = new Set();
         const rows = [];
@@ -306,7 +295,6 @@
         if (!context) start();
         incomplete = false;
         started = performance.now();
-        lastRoster = '';
         send('start');
         button.disabled = true;
         record.setAttribute('aria-pressed', 'true');

@@ -2,7 +2,7 @@ import { googleToken } from './extension/google.js';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { recipientsFrom, sendGmail } from './extension/gmail.js';
+import { draftAddress, messageFor, recipientsFrom, sendGmail } from './extension/gmail.js';
 
 const runtime = { getManifest: () => JSON.parse(readFileSync(new URL('./extension/manifest.json', import.meta.url))) };
 
@@ -55,4 +55,19 @@ test('Send one Bcc-only message through Gmail with combined Google access', asyn
     assert.equal(api.mock.callCount(), 1);
     await sendGmail(['a@example.org', 'b@example.org'], Date.now(), 'Итог встречи');
     assert.equal(api.mock.callCount(), 2);
+});
+
+test('Use visible copy only when selected in Gmail and mailto drafts', () => {
+    const addresses = ['one+test@example.org', 'two@example.org'];
+    for (const mode of [undefined, 'cc', 'bcc', 'unknown']) {
+        const field = mode === 'cc' ? 'cc' : 'bcc';
+        const raw = messageFor(addresses, Date.now(), 'Note', mode);
+        const headers = Buffer.from(raw, 'base64url').toString().split('\r\n\r\n')[0];
+        assert.equal(headers.match(/^(?:Cc|Bcc|To):/gim).length, 1);
+        assert.ok(headers.toLowerCase().startsWith(field + ': ' + addresses.join(',\r\n ')));
+        const url = new URL(draftAddress(addresses.join(', '), Date.now(), mode));
+        assert.equal(url.searchParams.get(field), addresses.join(','));
+        assert.equal(url.searchParams.has(field === 'cc' ? 'bcc' : 'cc'), false);
+    }
+    assert.throws(() => draftAddress('bad@example.org\r\nCc: recipient@example.org', Date.now(), 'cc'));
 });

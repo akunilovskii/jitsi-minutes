@@ -1,8 +1,8 @@
 import { t, language, translatePage } from './language.js';
-import { estimateAudio, estimateMeeting } from './pricing.js';
+import { estimateAudio, estimateMeeting, addMinutesCost } from './pricing.js';
 import { request, setupAccess } from './access.js';
 import { defaultInstructions } from './openai.js';
-import { meetingSubject, recipientsFrom, sendGmail } from './gmail.js';
+import { draftAddress, recipientsFrom, sendGmail } from './gmail.js';
 import { activeAccount, connectGoogle, knownAccounts, profileAccount, checkGoogleAccess, canListCalendars } from './google.js';
 import { getInvitation, requestInvitationAccess } from './invitation.js';
 import { recentTitles, planMeeting, calendarTitle, meetingEvent, nearbyEvents, guestAddresses, roomLink, listCalendars } from './calendar.js';
@@ -467,13 +467,18 @@ window.addEventListener('storage', event => {
     instructions.oninput();
 });
 
-async function processMeeting(id, status) {
+function minutesInstructions() {
     const prompt = savedInstructions();
     if (instructions.value.trim() !== prompt) {
         document.querySelector('#prompt').open = true;
         instructions.focus();
         throw Error(t('Сначала сохрани инструкцию для протокола.'));
     }
+    return prompt;
+}
+
+async function processMeeting(id, status) {
+    const prompt = minutesInstructions();
     const keys = (await store.getKeys()).filter(k => k.startsWith(id + ':')).sort();
     const streams = new Map();
     for (const key of keys.filter(k => k.startsWith(id + ':audio:'))) {
@@ -509,15 +514,27 @@ async function processMeeting(id, status) {
     const minutes = summary.text;
     const cost = estimateMeeting(rows, summary);
     if (!minutes.trim()) throw Error(t('Пустой протокол'));
-    await store.set({ [id]: { ...(await store.get(id))[id], minutes, cost } });
+    // Save the source with the draft before removing individual transcript fragments.
+    await store.set({ [id]: { ...(await store.get(id))[id], minutes, cost }, [id + ':transcript']: input });
     await store.remove([...textKeys]);
+}
+
+async function regenerateMinutes(id, current, status) {
+    const prompt = minutesInstructions();
+    const key = id + ':transcript';
+    const transcript = (await store.get(key))[key];
+    if (!transcript) throw Error(t('Расшифровка не сохранилась.'));
+    status.textContent = t('Готовлю протокол');
+    const summary = await request('/minutes', transcript, prompt);
+    if (!summary.text.trim()) throw Error(t('Пустой протокол'));
+    const updated = { ...current, minutes: summary.text, cost: addMinutesCost(current.cost, summary), sent: false };
+    await store.set({ [id]: updated });
+    return updated;
 }
 
 function recipientCheckbox(recipients, email) {
     const check = document.createElement('input');
     check.type = 'checkbox';
-    check.disabled = !email;
-    if (!email) return check;
     const address = email.toLowerCase();
     const entries = () => new Set(recipients.value.split(',').map(v => v.trim().toLowerCase()).filter(Boolean));
     check.dataset.address = address;
@@ -644,7 +661,8 @@ function showCost(node, cost) {
         ? '< $0.0001' : '$' + value.toFixed(4);
     const total = cost.audio !== null && cost.minutes !== null ? ' ≈ ' + amount(cost.audio + cost.minutes) : '';
     node.textContent = t('Оценка расходов') + total + ' · ' + t('Расшифровка') + ' ' + amount(cost.audio)
-        + ' · ' + t('Протокол') + ' ' + amount(cost.minutes);
+        + ' · ' + (cost.runs > 1 ? t('Все версии протокола') + ' (' + cost.runs + ')' : t('Протокол'))
+        + ' ' + amount(cost.minutes);
 }
 
 async function show() {
@@ -681,18 +699,45 @@ async function show() {
             room.textContent = meta.room;
             row.append(room);
         }
-        const exclusive = task => navigator.locks.request(id, { ifAvailable: true }, async lock => {
+        const exclusive = (task, refresh = true) => navigator.locks.request(id, { ifAvailable: true }, async lock => {
             if (!lock) return;
             row.querySelectorAll('button').forEach(b => b.disabled = true);
             try {
                 const current = (await store.get(id))[id];
-                if (current && current.minutes === meta.minutes && current.sent === meta.sent) await task();
-                await show();
+                if (!current || current.minutes !== meta.minutes || current.sent !== meta.sent) {
+                    throw Error(t('Запись изменилась. Обнови страницу.'));
+                }
+                await task(current);
+                if (refresh) await show();
             } catch (error) {
                 status.textContent = error.message;
+            } finally {
                 row.querySelectorAll('button').forEach(b => b.disabled = false);
             }
         });
+        if (meta.minutes && keys.includes(id + ':transcript')) {
+            button(row, t('Составить протокол заново'), () => {
+                const draft = row.querySelector('textarea');
+                if (!confirm(t('OpenAI заново составит протокол по сохранённой расшифровке. Это платно. Новый текст заменит текущий черновик. Продолжить?'))) return;
+                exclusive(async current => {
+                    if (draft) draft.readOnly = true;
+                    try {
+                        const updated = await regenerateMinutes(id, current, status);
+                        if (!draft) return;
+                        Object.assign(meta, updated);
+                        draft.value = updated.minutes;
+                        const cost = row.querySelector('.cost');
+                        if (cost) {
+                            cost.dataset.cost = JSON.stringify(updated.cost);
+                            showCost(cost, updated.cost);
+                        }
+                        status.textContent = t('Протокол обновлён. Проверь текст перед отправкой.');
+                    } finally {
+                        if (draft) draft.readOnly = false;
+                    }
+                }, Boolean(meta.sent));
+            }).className = 'secondary';
+        }
         if (meta.sent) {
             status.textContent = t('Письмо отправлено через Gmail');
         } else if (!meta.minutes) {
@@ -723,47 +768,51 @@ async function show() {
                 const emails = new Set(recipients.value.split(',').map(value => value.trim().toLowerCase()));
                 row.querySelectorAll('[data-address]').forEach(check => check.checked = emails.has(check.dataset.address));
             };
-            recipients.placeholder = t('Скрытая копия: адреса участников через запятую');
+            recipients.placeholder = t('Адреса получателей через запятую');
             row.append(draft);
-            const participants = meta.participants || [];
-            if (participants.length) {
-                const legend = document.createElement('p');
-                legend.textContent = t('Адреса из Jitsi не проверены. Отметь получателей или введи адреса вручную.');
-                row.append(legend);
-                for (const person of participants) {
-                    const label = document.createElement('label');
-                    const check = recipientCheckbox(recipients, person.email);
-                    label.append(check, document.createTextNode(person.name + ' · '));
-                    if (person.email) label.append(document.createTextNode(person.email));
-                    else {
-                        const missing = document.createElement('span');
-                        missing.textContent = t('нет адреса');
-                        label.append(missing);
-                    }
-                    row.append(label, document.createElement('br'));
-                }
-            }
             calendarGuests(row, id, meta, recipients);
-            row.append(recipients);
+            const delivery = document.createElement('div');
+            delivery.className = 'delivery';
+            const mode = document.createElement('select');
+            mode.add(new Option(t('Скрытая копия (Bcc)'), 'bcc'));
+            mode.add(new Option(t('Обычная копия (Cc)'), 'cc'));
+            const modeLabel = document.createElement('label');
+            const caption = document.createElement('span');
+            caption.textContent = t('Как отправить');
+            modeLabel.append(caption, mode);
+            const warning = document.createElement('p');
+            warning.textContent = t('Получатели увидят адреса друг друга.');
+            warning.hidden = true;
+            mode.onchange = () => { warning.hidden = mode.value !== 'cc'; };
+            delivery.append(modeLabel, recipients);
+            row.append(delivery, warning);
             button(row, t('Отправить через Gmail'), () => {
                 if (!recipients.reportValidity()) return;
-                exclusive(async () => {
+                const method = mode.value;
+                exclusive(async current => {
                     const emails = recipientsFrom(recipients.value);
                     const body = draft.value;
                     const sender = activeAccount();
                     if (!sender) throw Error(t('Сначала подключи Google в настройках.'));
-                    if (!confirm(t('Отправить этот протокол через Gmail скрытой копией?') + '\n' + t('Отправитель') + ' · ' + sender.email + '\n\n' + emails.join('\n'))) {
+                    const question = method === 'cc'
+                        ? t('Отправить через Gmail обычной копией? Получатели увидят адреса друг друга.')
+                        : t('Отправить этот протокол через Gmail скрытой копией?');
+                    if (!confirm(question + '\n' + t('Отправитель') + ' · ' + sender.email + '\n\n' + emails.join('\n'))) {
                         throw Error(t('Отправка отменена'));
                     }
-                    await sendGmail(emails, meta.date, body, sender.id);
-                    await store.set({ [id]: { ...meta, sent: true, minutes: body } });
+                    await sendGmail(emails, meta.date, body, sender.id, method);
+                    await store.set({ [id]: { ...current, sent: true, minutes: body } });
                 });
             });
             button(row, t('Открыть письмо'), async () => {
                 if (!recipients.reportValidity()) return;
-                const addresses = recipients.value.split(',').map(s => encodeURIComponent(s.trim())).join(',');
-                const subject = meetingSubject(meta.date);
-                const base = 'mailto:?bcc=' + addresses + '&subject=' + encodeURIComponent(subject);
+                let base;
+                try {
+                    base = draftAddress(recipients.value, meta.date, mode.value);
+                } catch (error) {
+                    status.textContent = error.message;
+                    return;
+                }
                 const link = base + '&body=' + encodeURIComponent(draft.value);
                 if (link.length <= 1800) {
                     location.href = link;

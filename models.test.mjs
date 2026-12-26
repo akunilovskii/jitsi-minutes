@@ -1,5 +1,5 @@
 import test from 'node:test';
-import { estimateAudio, estimateMeeting, estimateMinutes } from './extension/pricing.js';
+import { addMinutesCost, estimateAudio, estimateMeeting, estimateMinutes } from './extension/pricing.js';
 import assert from 'node:assert/strict';
 import { processRequest, models, defaultInstructions } from './extension/openai.js';
 
@@ -91,4 +91,11 @@ test('Count saved audio once and separate cached input, output and missing usage
     assert.equal(estimateMeeting([...rows, {}], summary).audio, null);
     assert.equal(estimateMeeting(rows, {}).minutes, null);
     assert.equal(estimateMinutes({ ...summary, usage: { input_tokens: 300000, output_tokens: 10 } }), 0.600075);
+});
+
+test('Regeneration adds only the new summary cost', () => {
+    const response = { model: 'gpt-6.1-terra', usage: { input_tokens: 1000, output_tokens: 200 } };
+    const cost = addMinutesCost({ audio: 0.25, minutes: 0.002 }, response);
+    assert.deepEqual(cost, { audio: 0.25, minutes: 0.004, runs: 2 });
+    assert.deepEqual(addMinutesCost(cost, {}), { audio: 0.25, minutes: null, runs: 3 });
 });

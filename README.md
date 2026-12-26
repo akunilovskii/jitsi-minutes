@@ -9,8 +9,8 @@ A Chrome extension that records Jitsi meetings and drafts minutes in English or 
 1. Open the extension and enter your own OpenAI API key. API usage is billed to your OpenAI project.
 2. Join a room on meet.jit.si or meet.ffmuc.net. Ask everyone for permission to record and process the audio with OpenAI. Ask late arrivals too.
 3. Start recording. Stop when the meeting ends and open the queue to process it.
-4. Check names, decisions and tasks before sharing the minutes. Speaker names depend on the tracks and names Jitsi provides.
-5. Copy the result or connect Google. Check the recipients before you send. A calendar invitation does not prove attendance.
+4. Check names, decisions and tasks before sharing the minutes. To generate a new draft from the saved transcript, update your instructions and choose **Regenerate minutes**. This incurs a new text processing charge. Removing the meeting from the queue deletes its transcript. Speaker names depend on the tracks and names Jitsi provides.
+5. Copy the result or connect Google. Select guests from Calendar or enter their email addresses. Bcc hides the addresses by default. Cc shows the addresses to all recipients. A calendar invitation does not prove attendance.
 
 Google access is optional. Open **Google Calendar and Gmail** to check the sender address and switch accounts. Chrome may select the same account again. In that case, sign in to another Google account from the settings panel and return to connect it. The extension searches your primary calendar by default. Choose **Connect all calendars** to include shared calendars or select a specific calendar. Gmail sends the minutes after you confirm. Google authorization for the store version is pending verification.
 

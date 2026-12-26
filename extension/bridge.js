@@ -23,16 +23,6 @@
                 sequence = 0;
                 failed = false;
                 await store.set({ [session]: { date: Date.now(), complete: false, room: location.origin + location.pathname } });
-            } else if (msg.type === 'participants' && session && Array.isArray(msg.roster)) {
-                const meta = (await store.get(session))[session];
-                const participants = new Map((meta.participants || []).map(p => [p.id, p]));
-                for (const p of msg.roster) {
-                    if (typeof p?.id !== 'string' || typeof p.name !== 'string') continue;
-                    const email = typeof p.email === 'string' && /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(p.email)
-                        ? p.email : '';
-                    participants.set(p.id, { id: p.id, name: p.name.slice(0, 120), email });
-                }
-                await store.set({ [session]: { ...meta, participants: [...participants.values()] } });
             } else if (msg.type === 'chunk' && session) {
                 if (!(msg.blob instanceof Blob) || !msg.blob.size) throw Error();
                 const reader = new FileReader();

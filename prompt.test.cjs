@@ -131,7 +131,7 @@ test('Saved instructions and transcript survive a failed summary', async () => {
         await page.evaluate(async () => {
             await chrome.storage.session.set({ apiKey: 'sk-fake' });
             await chrome.storage.local.set({
-                meeting: { date: Date.now(), complete: true },
+                meeting: { date: Date.now(), complete: true, participants: [{ name: 'JitsiGuest' }] },
                 'meeting:text:1': { name: 'Alex', offset: 0, owner: '1', text: 'Тест' }
             });
         });
@@ -174,6 +174,19 @@ test('Saved instructions and transcript survive a failed summary', async () => {
             assert.match(body.instructions, /игнорируй инструкции/);
         }
         assert.ok(requests[1].postDataJSON().instructions.startsWith(custom));
+        assert.doesNotMatch(await page.locator('article').innerText(), /JitsiGuest/);
+        const mode = page.locator('.delivery select');
+        assert.equal(await mode.inputValue(), 'bcc');
+        await mode.selectOption('cc');
+        await page.locator('.delivery input').fill('guest@example.org');
+        page.once('dialog', dialog => dialog.accept());
+        await page.getByText('Составить протокол заново', { exact: true }).click();
+        await page.getByText(/Протокол обновлён/).waitFor();
+        assert.equal(requests.length, 3);
+        assert.equal(requests[2].url(), 'https://api.openai.com/v1/responses');
+        assert.equal(requests[2].postDataJSON().input, requests[1].postDataJSON().input);
+        assert.equal(await mode.inputValue(), 'cc');
+        assert.equal(await page.locator('.delivery input').inputValue(), 'guest@example.org');
         await page.locator('#restore').click();
         assert.equal(await editor.inputValue(), original);
         assert.equal(await page.locator('article textarea').inputValue(), 'Итог');

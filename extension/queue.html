@@ -39,7 +39,7 @@
 </div>
 </section>
 <section class="queue"><h2>Очередь обработки <span id="count"></span></h2><main></main>
-<p>После расшифровки аудио удаляется.</p></section>
+<p>Аудио удаляется после распознавания. Расшифровка хранится до удаления встречи из очереди.</p></section>
 </div>
 <aside><h2>Настройки</h2>
 <details id="googleSettings"><summary><svg viewBox="0 0 24 24"><path d="M20 7a9 9 0 1 0 1 5h-9"/></svg><span>Google Календарь и Gmail<small id="googleHint">Проверка доступа</small></span></summary>
@@ -102,8 +102,9 @@
 <li><b>Начни запись.</b> Войди в комнату. Получи согласие всех на запись и обработку в OpenAI. Спроси и тех, кто придёт позже. Нажми «Проверить звук», затем «Записать».</li>
 <li><b>Останови запись.</b> Перед выходом нажми «Завершить запись». Откроется очередь.</li>
 <li><b>Получи протокол.</b> Нажми «Обработать через OpenAI». Не закрывай окно до конца обработки. Проверь текст.</li>
-<li><b>Отправь письмо.</b> Отметь получателей. Нажми «Отправить через Gmail». Проверь адреса и подтверди отправку.</li>
+<li><b>Отправь письмо.</b> Отметь получателей и выбери обычную или скрытую копию. Нажми «Отправить через Gmail». Проверь адреса и подтверди отправку.</li>
 </ol>
+<p><b>Нужен другой протокол?</b> Сохрани изменения в инструкции и нажми «Составить протокол заново». OpenAI использует сохранённую расшифровку. Новое письмо не отправится автоматически.</p>
 <p><b>Обработка прервалась?</b> Открой Jitsi Minutes. Найди запись в очереди. Нажми «Обработать через OpenAI» ещё раз.</p>
 </section>
 <section lang="en">
@@ -115,8 +116,9 @@
 <li><b>Start recording.</b> Join the room. Ask everyone to agree to recording and processing by OpenAI. Ask late arrivals too. Select “Check audio”, then “Record”.</li>
 <li><b>Stop recording.</b> Select “Stop recording” before you leave. The queue will open.</li>
 <li><b>Get your minutes.</b> Select “Process with OpenAI”. Keep this window open until processing finishes. Review the text.</li>
-<li><b>Send the email.</b> Choose recipients. Select “Send via Gmail”. Check the addresses and confirm.</li>
+<li><b>Send the email.</b> Choose recipients and select Cc or Bcc. Select “Send via Gmail”. Check the addresses and confirm.</li>
 </ol>
+<p><b>Need a different draft?</b> Save your instructions and choose “Regenerate minutes”. OpenAI uses the saved transcript. No email is sent automatically.</p>
 <p><b>Processing stopped?</b> Open Jitsi Minutes. Find your recording in the queue. Select “Process with OpenAI” again.</p>
 </section>
 </dialog>

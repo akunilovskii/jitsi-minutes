@@ -93,6 +93,11 @@ p, output, main.empty { display: block; color: var(--muted); font-size: 14px; ov
 main.empty { text-align: center; padding: 40px 20px }
 main.empty strong { display: block; color: #1a1c1b; font-size: 17px; margin-bottom: 5px }
 article { margin: 12px 0; padding: 20px; overflow-wrap: anywhere }
+.delivery { display: flex; align-items: end; flex-wrap: wrap; gap: 8px; margin: 12px 0 }
+article .delivery label { margin: 0; font-size: 13px }
+.delivery select { margin: 4px 0 0; padding: 0 8px; height: 39px; font-size: 14px }
+.delivery input[type=email] { flex: 1 1 240px; min-width: 0; margin: 0; height: 39px }
+.delivery + p { color: #8c3910 }
 article strong { display: block; font-size: 16px; margin-bottom: 10px }
 article button, details button { margin: 5px 5px 5px 0; font-size: 14px }
 article button:last-child { color: #aa2133; background: transparent }
