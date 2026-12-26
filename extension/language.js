@@ -12,7 +12,7 @@ const english = {
     "Встреча создана. Отправь приглашение гостям.": "Event created. Share the invitation with your guests.",
     "Встреча создана. Ссылка пока недоступна. Повтори получение ссылки.": "Event created. The invitation is unavailable. Try getting the link again.",
     "Основной календарь": "Primary calendar",
-    "Длительность, мин": "Duration, min",
+    "Длительность, мин:": "Duration, min",
     "Для расшифровки нужен ключ OpenAI. Обработка платная.": "You need an OpenAI key to transcribe recordings. OpenAI charges for processing.",
     "Создать ключ": "Create a key",
     "Вставь ключ OpenAI": "Paste your OpenAI key",
