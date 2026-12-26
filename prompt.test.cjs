@@ -36,10 +36,15 @@ test('Saved instructions and transcript survive a failed summary', async () => {
         await room.evaluate(() => {
             const toolbar = document.createElement('div');
             toolbar.id = 'new-toolbox';
+            toolbar.className = 'visible';
             toolbar.innerHTML = '<div class="toolbox-content-items" style="display:flex"><button>Audio</button></div>';
             document.body.append(toolbar);
         });
         await room.locator('#new-toolbox jitsi-probe[docked]').waitFor();
+        await room.locator('#new-toolbox').evaluate(node => node.classList.remove('visible'));
+        assert.equal(await panel.isVisible(), false);
+        await room.locator('#new-toolbox').evaluate(node => node.classList.add('visible'));
+        assert.equal(await panel.isVisible(), true);
         await room.locator('#grip').press('ArrowDown');
         await room.locator('body > jitsi-probe').waitFor();
         await room.locator('#grip').press('Enter');

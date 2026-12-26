@@ -48,7 +48,7 @@
             .details { border: 0; box-shadow: none; max-width: min(360px, 92vw); overflow-wrap: anywhere }
             .details:has(small[hidden] + output:empty) { display: none }
             :host([docked]) .details { position: absolute; bottom: calc(100% + 8px); left: 0; width: 100%; padding: 0 5px 5px; box-shadow: 0 3px 16px #17182024 }
-            :host([docked]):host-context(#new-toolbox:not(.visible)) .details { visibility: hidden }
+            :host([docked]):host-context(#new-toolbox:not(.visible)) { visibility: hidden }
             small, output { display: block; font-size: 12px; color: #52545c; padding: 6px 7px 2px }
             small[hidden], output:empty { display: none }
             section:has([aria-pressed=true]) small { color: #b91027; font-weight: 600 }
@@ -145,8 +145,10 @@
         const controlsWidth = toolbar ? Array.from(toolbar.children).reduce((sum, node) =>
             sum + (node === host || !node.offsetWidth ? 0 : node.offsetWidth + 12), 0) : 0;
         const available = toolbar?.closest('.toolbox-content')?.clientWidth || innerWidth;
-        const dock = !position && started === null && !record.disabled && toolbar &&
-            controlsWidth > 0 && available >= controlsWidth + host.offsetWidth + 80;
+        // Reserve room for the longer stop label so starting a recording never undocks the panel.
+        const dock = !position && toolbar && (controlsWidth
+            ? available >= controlsWidth + 440
+            : host.parentNode === toolbar);
         if (dock) {
             host.setAttribute('docked', '');
             host.style.removeProperty('left');
