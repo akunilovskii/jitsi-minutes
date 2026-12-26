@@ -7,7 +7,7 @@ function readInvitation(eventId, email, occurrenceId) {
     return new Promise(resolve => {
         let stage = 'event';
         const observer = new MutationObserver(inspect);
-        const timer = setTimeout(() => finish(null), 15000);
+        const timer = setTimeout(() => finish(null), 30000);
         function finish(value) {
             clearTimeout(timer);
             observer.disconnect();
