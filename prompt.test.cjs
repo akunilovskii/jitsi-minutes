@@ -52,7 +52,8 @@ test('Saved instructions and transcript survive a failed summary', async () => {
                 window.authRequests.push(options);
                 return { token: 'example', grantedScopes: options.scopes };
             };
-            chrome.tabs.create = async ({ url }) => { window.draft = url; };
+            chrome.permissions.request = async () => true;
+            chrome.tabs.create = async () => { throw Error('No Calendar UI in this test'); };
         });
         await page.route('https://www.googleapis.com/oauth2/v2/userinfo', route => route.fulfill({ json: {
             id: 'sender', email: 'me@example.org', verified_email: true
@@ -75,25 +76,25 @@ test('Saved instructions and transcript survive a failed summary', async () => {
         const preview = page.locator('#roomLink');
         assert.equal(await preview.textContent(), 'https://meet.jit.si/PlanKomandy');
         await page.check('#addDate');
-        await page.fill('#meetingDate', '2027-06-19');
+        await page.fill('#meetingDate', '2099-06-19');
         await page.fill('#meetingTime', '23:30');
         await page.check('#addRandom');
         const expected = await preview.textContent();
-        assert.match(expected, /PlanKomandy-2027-06-19-[0-9a-f]{8}$/);
+        assert.match(expected, /PlanKomandy-2099-06-19-[0-9a-f]{8}$/);
+        let created;
+        await page.route('https://www.googleapis.com/calendar/v3/calendars/**', route => {
+            if (route.request().method() === 'POST') {
+                created = route.request().postDataJSON();
+                return route.fulfill({ json: created });
+            }
+            return route.fulfill({ json: { ...created, organizer: { self: true }, summary: 'План на май' } });
+        });
         await page.locator('#plan').click();
-        const draft = new URL(await page.evaluate(() => window.draft));
-        assert.equal(draft.searchParams.get('location'), expected);
-        assert.ok(draft.searchParams.get('details').includes(expected));
-        assert.equal(await preview.textContent(), expected);
-        const [begin, end] = draft.searchParams.get('dates').split('/');
-        const time = new Date('2027-06-19T23:30').getTime();
-        const format = ms => new Date(ms).toISOString().replace(/[-:]/g, '').replace('.000Z', 'Z');
-        assert.equal(begin, format(time));
-        assert.equal(end, format(time + 90 * 60000));
-        assert.equal(draft.searchParams.get('text'), 'План команды');
-        await page.route('https://www.googleapis.com/calendar/v3/calendars/**', route => route.fulfill({ json: {
-            items: [{ location: draft.searchParams.get('location'), organizer: { self: true }, summary: 'План на май' }]
-        } }));
+        await page.locator('#retryInvite').waitFor();
+        assert.equal(created.location, expected);
+        assert.ok(created.description.includes(expected));
+        assert.equal(Date.parse(created.start.dateTime), new Date('2099-06-19T23:30').getTime());
+        assert.equal(created.summary, 'План команды');
         await page.evaluate(() => window.dispatchEvent(new Event('focus')));
         await page.waitForFunction(() => document.querySelector('#meetingTitle').value === 'План на май');
         assert.equal(await preview.textContent(), expected);
@@ -109,11 +110,11 @@ test('Saved instructions and transcript survive a failed summary', async () => {
         });
         await page.reload();
         assert.equal(await page.isChecked('#automatic'), false);
-        assert.equal(await title.inputValue(), 'План на май');
+        await page.waitForFunction(() => document.querySelector('#meetingTitle').value === 'План на май');
         assert.equal(await preview.textContent(), expected);
         assert.equal(await page.isChecked('#addRandom'), true);
         assert.equal(await page.isChecked('#addDate'), true);
-        assert.equal(await page.inputValue('#meetingDate'), '2027-06-19');
+        assert.equal(await page.inputValue('#meetingDate'), '2099-06-19');
         assert.equal(await page.inputValue('#meetingTime'), '23:30');
         const editor = page.locator('#instructions');
         const custom = 'Только решения и сроки';

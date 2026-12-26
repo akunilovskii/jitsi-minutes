@@ -4,7 +4,8 @@ import { request, setupAccess } from './access.js';
 import { defaultInstructions } from './openai.js';
 import { meetingSubject, recipientsFrom, sendGmail } from './gmail.js';
 import { activeAccount, connectGoogle, knownAccounts, profileAccount, checkGoogleAccess, canListCalendars } from './google.js';
-import { planMeeting, calendarTitle, meetingEvent, nearbyEvents, guestAddresses, roomLink, listCalendars } from './calendar.js';
+import { getInvitation, requestInvitationAccess } from './invitation.js';
+import { recentTitles, planMeeting, calendarTitle, meetingEvent, nearbyEvents, guestAddresses, roomLink, listCalendars } from './calendar.js';
 
 const store = chrome.storage.local;
 const main = document.querySelector('main');
@@ -23,6 +24,7 @@ account.onclick = () => {
     settings.querySelector('summary').focus();
     settings.scrollIntoView({ block: 'nearest' });
 };
+const initialAccountId = knownAccounts()[0]?.id || profile?.id;
 const titleField = document.querySelector('#meetingTitle');
 const wave = document.createElement('span');
 wave.className = 'wave';
@@ -58,6 +60,8 @@ function updatePreview() {
         preview.textContent = error.message;
         copy.disabled = plan.disabled = true;
     }
+    showInvitation(edited ? null : lastMeeting());
+    if (scheduling) plan.disabled = true;
 }
 dateOption.onchange = editPlan;
 meetingDate.oninput = meetingTime.oninput = event => {
@@ -81,8 +85,46 @@ copy.onclick = async () => {
 const google = document.querySelector('#google');
 const googleStatus = document.querySelector('#googleStatus');
 const googleHint = document.querySelector('#googleHint');
-const lastMeeting = () => JSON.parse(localStorage.getItem('lastMeeting') || 'null');
+const historyBox = document.querySelector('#recentTitles');
+const invitation = document.querySelector('#invitation');
+const inviteLink = document.querySelector('#inviteLink');
+const copyInvite = document.querySelector('#copyInvite');
+const retryInvite = document.querySelector('#retryInvite');
+const lastMeeting = () => JSON.parse(localStorage.getItem('lastMeeting:' + activeAccount()?.id) || 'null');
+const historyFor = id => JSON.parse(localStorage.getItem('titles:' + id) || '[]');
 let edited = false;
+let scheduling = false;
+let displayedEventId;
+
+function showHistory(id) {
+    historyBox.replaceChildren();
+    for (const title of historyFor(id)) {
+        const item = button(historyBox, title, () => {
+            titleField.value = title;
+            if (randomOption.checked) suffix = randomSuffix();
+            editPlan();
+            titleField.focus();
+        });
+        item.className = 'secondary';
+        item.title = title;
+    }
+    historyBox.hidden = !historyBox.childElementCount;
+}
+
+function showInvitation(meeting) {
+    if (meeting && (meeting.room !== preview.textContent || meeting.start !== linkOptions().start ||
+        meeting.title !== titleField.value.trim())) meeting = null;
+    displayedEventId = meeting?.eventId;
+    const link = meeting?.invite || '';
+    invitation.hidden = !meeting?.eventId;
+    inviteLink.textContent = link;
+    if (link) inviteLink.href = link;
+    else inviteLink.removeAttribute('href');
+    copyInvite.hidden = !link;
+    retryInvite.hidden = Boolean(link) || scheduling;
+    if (meeting?.eventId) plan.disabled = true;
+}
+
 function editPlan() {
     edited = true;
     savedRoom = '';
@@ -103,32 +145,132 @@ function restorePlan(meeting) {
     updatePreview();
 }
 titleField.oninput = editPlan;
-restorePlan(lastMeeting());
+restorePlan(null);
+
+function loadPlanner(selected, previous) {
+    const key = 'lastMeeting:' + selected.id;
+    const legacy = localStorage.getItem('lastMeeting');
+    if (legacy && !localStorage.getItem(key) && selected.id === initialAccountId) {
+        const meeting = JSON.parse(legacy);
+        localStorage.setItem(key, legacy);
+        if (meeting.title) localStorage.setItem('titles:' + selected.id, JSON.stringify([meeting.title]));
+        localStorage.removeItem('lastMeeting');
+    }
+    showHistory(selected.id);
+    if (!edited || previous) restorePlan(lastMeeting());
+}
 
 async function refreshTitle() {
     const previous = lastMeeting();
-    if (edited || !previous || plan.disabled) return;
-    restorePlan(previous);
+    if (edited || !previous || scheduling || !activeAccount() || !calendars.length) return;
     const revision = accountRevision;
-    if (!activeAccount() || !calendars.length) return;
-    // Calendar may still have an unsaved draft. Keep the local title in that case.
-    const title = await calendarTitle(previous.room, selectedCalendars()).catch(() => null);
-    if (!title || edited || plan.disabled || revision !== accountRevision || lastMeeting()?.room !== previous.room) return;
-    titleField.value = title;
-    updatePreview();
-    if (title !== previous.title) localStorage.setItem('lastMeeting', JSON.stringify({ ...previous, title }));
+    const title = previous.eventId
+        ? await meetingEvent(previous).then(event => event.summary?.trim()).catch(() => null)
+        : await calendarTitle(previous.room, selectedCalendars()).catch(() => null);
+    const current = lastMeeting();
+    if (!title || edited || scheduling || revision !== accountRevision ||
+        current?.room !== previous.room || current.eventId !== previous.eventId) return;
+    if (title !== previous.title) {
+        const id = activeAccount().id;
+        localStorage.setItem('lastMeeting:' + id, JSON.stringify({ ...current, title }));
+        localStorage.setItem('titles:' + id, JSON.stringify(recentTitles(title, historyFor(id))));
+        showHistory(id);
+        titleField.value = title;
+        updatePreview();
+    }
 }
 
-plan.onclick = async () => {
-    plan.disabled = true;
+function setBusy(value) {
+    scheduling = value;
+    for (const el of document.querySelectorAll('.planner input, #recentTitles button, #plan, #retryInvite, #googleSettings button')) {
+        el.disabled = value;
+    }
+}
+
+function saveMeeting(meeting) {
+    localStorage.setItem('lastMeeting:' + meeting.accountId, JSON.stringify(meeting));
+}
+
+async function schedule(retry) {
+    const account = activeAccount();
+    if (scheduling || google.disabled) return;
+    if (!account) {
+        document.querySelector('#googleSettings').open = true;
+        planStatus.textContent = t('Сначала подключи Google в настройках.');
+        return;
+    }
+    const options = linkOptions();
+    const title = titleField.value.trim();
+    if (!retry && !(Date.parse(options.start) > Date.now())) {
+        planStatus.textContent = t('Выбери время в будущем.');
+        return;
+    }
+    const requestedEvent = displayedEventId;
+    const access = requestInvitationAccess().catch(() => false);
+    setBusy(true);
+    let meeting;
+    let message;
     try {
-        const meeting = await planMeeting(titleField.value, linkOptions());
-        localStorage.setItem('lastMeeting', JSON.stringify(meeting));
-        restorePlan(meeting);
+        const granted = await access;
+        if (!granted) {
+            message = t('Разреши доступ к сайту календаря для получения ссылки.');
+            return;
+        }
+        const id = account.id;
+        meeting = lastMeeting();
+        if (retry && requestedEvent !== meeting?.eventId) {
+            restorePlan(meeting);
+            message = t('Запись изменилась. Обнови страницу.');
+            return;
+        }
+        if (!retry) {
+            planStatus.textContent = t('Создаю встречу…');
+            const room = preview.textContent;
+            const pendingKey = 'pendingMeeting:' + id;
+            const fingerprint = JSON.stringify([title, options.start, room]);
+            const pending = JSON.parse(localStorage.getItem(pendingKey) || 'null');
+            if (meeting?.eventId && meeting.start === options.start && meeting.room === room && meeting.title === title) {
+                edited = false;
+            } else {
+                const eventId = pending?.fingerprint === fingerprint ? pending.eventId : crypto.randomUUID().replaceAll('-', '');
+                localStorage.setItem(pendingKey, JSON.stringify({ eventId, fingerprint }));
+                meeting = await planMeeting(title, { ...options, accountId: id, eventId });
+                saveMeeting(meeting);
+                localStorage.removeItem(pendingKey);
+                localStorage.setItem('titles:' + id, JSON.stringify(recentTitles(title, historyFor(id))));
+                showHistory(id);
+                restorePlan(meeting);
+            }
+        }
+        if (!meeting?.eventId || meeting.accountId !== id) return;
+        planStatus.textContent = t('Встреча создана. Получаю ссылку…');
+        if (!meeting.invite) {
+            const invite = await getInvitation(meeting, account.email).catch(() => null);
+            if (invite && lastMeeting()?.eventId === meeting.eventId) {
+                meeting.invite = invite;
+                saveMeeting(meeting);
+            }
+        }
+        message = meeting.invite ? t('Встреча создана. Отправь приглашение гостям.')
+            : t('Встреча создана. Ссылка пока недоступна. Повтори получение ссылки.');
     } catch (error) {
-        planStatus.textContent = error.message;
+        message = error.name === 'TimeoutError' || error.name === 'TypeError'
+            ? t('Google не подтвердил создание встречи. Повтори с теми же данными.') : error.message;
     } finally {
-        plan.disabled = false;
+        setBusy(false);
+        updatePreview();
+        planStatus.textContent = message || '';
+    }
+}
+
+plan.onclick = () => schedule(false);
+retryInvite.onclick = () => schedule(true);
+copyInvite.onclick = async () => {
+    try {
+        await navigator.clipboard.writeText(inviteLink.textContent);
+        planStatus.textContent = t('Ссылка скопирована');
+    } catch {
+        planStatus.textContent = t('Выдели ссылку и скопируй её вручную.');
     }
 };
 window.addEventListener('focus', refreshTitle);
@@ -213,7 +355,7 @@ function showAccounts() {
 }
 
 async function updateGoogle(interactive, id, expanded = false) {
-    if (google.disabled) return;
+    if (google.disabled || scheduling) return;
     const previous = activeAccount();
     const addresses = [...document.querySelectorAll('article input[type=email]')];
     if (interactive && previous && previous.id !== id && addresses.some(input => input.value)
@@ -224,6 +366,7 @@ async function updateGoogle(interactive, id, expanded = false) {
         const selected = await connectGoogle(interactive, id, expanded);
         showAccounts();
         if (selected.id !== previous?.id) {
+            loadPlanner(selected, previous);
             showCalendars([]);
             if (previous) clearAddresses(addresses);
         }

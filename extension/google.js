@@ -54,6 +54,22 @@ async function authorize(interactive, id, expanded = false, profile = null) {
     return { token, account };
 }
 
+export async function calendarWriteToken(accountId) {
+    if (!accountId || active?.id !== accountId) throw Error(t('Сначала подключи Google в настройках.'));
+    const scopes = ['https://www.googleapis.com/auth/calendar.events.owned',
+        'https://www.googleapis.com/auth/userinfo.email'];
+    const { token, grantedScopes } = await chrome.identity.getAuthToken({
+        account: { id: accountId }, interactive: true, scopes
+    });
+    if (!token || (grantedScopes && !scopes.every(scope => grantedScopes.includes(scope)))) {
+        throw Error(t('Разреши создание встреч в Google Календаре.'));
+    }
+    if ((await identify(token)).id !== accountId || active?.id !== accountId) {
+        throw Error(t('Google вернул другой аккаунт. Подключись заново.'));
+    }
+    return token;
+}
+
 export async function connectGoogle(interactive, id, expanded = false) {
     if (interactive && !id) {
         // Reset Chrome's remembered account choice only on explicit reconnect.

@@ -135,3 +135,13 @@ dialog li::marker { color: var(--red); font-weight: 700 }
     .fields input { padding: 6px; font-size: 14px }
     h1 { font-size: 20px }
 }
+
+#recentTitles:not([hidden]), #invitation:not([hidden]) {
+    display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px;
+}
+#recentTitles { margin-bottom: 12px }
+#recentTitles button { padding: 4px 9px; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+#invitation { padding: 12px; margin-top: 12px; background: #eff7f2; border-radius: 10px }
+#inviteLink { flex: 1 1 220px; color: #145b3b; overflow-wrap: anywhere; user-select: all }
+#inviteLink:empty { display: none }
+#invitation button { background: white; border: 1px solid var(--line); padding: 6px 10px }

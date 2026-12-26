@@ -14,6 +14,8 @@ A Chrome extension that records Jitsi meetings and drafts minutes in English or 
 
 Google access is optional. Open **Google Calendar and Gmail** to check the sender address and switch accounts. Chrome may select the same account again. In that case, sign in to another Google account from the settings panel and return to connect it. The extension searches your primary calendar by default. Choose **Connect all calendars** to include shared calendars or select a specific calendar. Gmail sends the minutes after you confirm. Google authorization for the store version is pending verification.
 
+Schedule creates a 90-minute event in the connected account's primary calendar. The first use requests calendar.events.owned separately from read access and asks for optional scripting access on calendar.google.com. Google only offers Invite via link for eligible personal calendars. An inactive Calendar tab retrieves the invitation by event ID in English or Russian. If the Calendar interface changes or the link is unavailable, Get invitation link retries without creating another event. The last three distinct titles are stored per account.
+
 The planner keeps the last Jitsi link, including its date and random suffix. To generate a new suffix, turn the option off and on again. Each recording shows its own room. The extension saves the matched calendar and event IDs for each account so later lookups follow changes to the event. Use **Choose event** to link a recording to a timed event within 24 hours of the recording, including an invitation from someone else.
 
 [Privacy policy](https://akunilovskii.github.io/jitsi-minutes/privacy.html) · [Project website](https://akunilovskii.github.io/jitsi-minutes/)

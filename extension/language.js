@@ -1,4 +1,17 @@
 const english = {
+    "Google не подтвердил создание встречи. Повтори с теми же данными.": "Google did not confirm the event. Retry with the same details.",
+    "Приглашение Google": "Google invitation",
+    "Скопировать": "Copy",
+    "Получить ссылку": "Get invitation link",
+    "Проверь данные встречи.": "Check the meeting details.",
+    "Выбери время в будущем.": "Choose a future time.",
+    "Разреши создание встреч в Google Календаре.": "Allow event creation in Google Calendar.",
+    "Разреши доступ к сайту календаря для получения ссылки.": "Allow access to the Calendar website to get an invitation link.",
+    "Создаю встречу…": "Creating event…",
+    "Встреча создана. Получаю ссылку…": "Event created. Getting the invitation link…",
+    "Встреча создана. Отправь приглашение гостям.": "Event created. Share the invitation with your guests.",
+    "Встреча создана. Ссылка пока недоступна. Повтори получение ссылки.": "Event created. The invitation is unavailable. Try getting the link again.",
+    "Основной календарь · 90 минут": "Primary calendar · 90 minutes",
     "Для расшифровки нужен ключ OpenAI. Обработка платная.": "You need an OpenAI key to transcribe recordings. OpenAI charges for processing.",
     "Создать ключ": "Create a key",
     "Вставь ключ OpenAI": "Paste your OpenAI key",
@@ -167,7 +180,7 @@ export function translatePage(locale) {
     const nodes = document.createTreeWalker(document.documentElement, NodeFilter.SHOW_TEXT);
     while (nodes.nextNode()) {
         const node = nodes.currentNode;
-        if (node.parentElement.closest('#help') || node.parentElement.matches('textarea, article label, #roomLink, script')) continue;
+        if (node.parentElement.closest('#help') || node.parentElement.matches('textarea, article label, #roomLink, #recentTitles button, script')) continue;
         const translated = translate(node.nodeValue);
         if (translated !== node.nodeValue) node.nodeValue = translated;
     }

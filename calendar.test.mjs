@@ -1,8 +1,9 @@
+import { getInvitation } from './extension/invitation.js';
 import { googleToken } from './extension/google.js';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { planMeeting, calendarTitle, findGuests, roomLink, meetingEvent, nearbyEvents, listCalendars } from './extension/calendar.js';
+import { recentTitles, calendarTitle, findGuests, roomLink, meetingEvent, nearbyEvents, listCalendars } from './extension/calendar.js';
 
 const account = { id: 'account', email: 'me@example.org' };
 const meeting = { room: 'https://meet.jit.si/MinutesTest', date: Date.now() };
@@ -27,40 +28,10 @@ test('Build a stable readable room with independent date and random options', ()
     assert.throws(() => roomLink('!!!'));
 });
 
-test('Reuse the Jitsi room by default when planning another meeting', async () => {
-    const rooms = new Set();
-    globalThis.chrome = {
-        identity: { getProfileUserInfo: async () => account },
-        tabs: { create: async ({ url }) => {
-            const { origin, searchParams } = new URL(url);
-            assert.equal(origin, 'https://calendar.google.com');
-            assert.equal(searchParams.get('authuser'), account.email);
-            assert.equal(searchParams.get('text'), 'План A & B');
-            const room = searchParams.get('location');
-            assert.equal(room, 'https://meet.jit.si/PlanAB');
-            assert.ok(searchParams.get('details').includes(room));
-            rooms.add(room);
-        } }
-    };
-    await planMeeting(' План A & B ');
-    await planMeeting(' План A & B ');
-    const scheduled = await planMeeting(' План A & B ', { start: '2027-06-19T23:30', includeDate: false });
-    assert.equal(scheduled.includeDate, false);
-    assert.equal(scheduled.start, '2027-06-19T23:30');
-    assert.equal(rooms.size, 1);
-});
-
-test('Keep the exact planned room across a restart and a Calendar rename', async () => {
-    const drafts = [];
-    globalThis.chrome = {
-        identity: { getProfileUserInfo: async () => account },
-        tabs: { create: async ({ url }) => drafts.push(new URL(url).searchParams.get('location')) }
-    };
-    const planned = await planMeeting('ProjectReview', { suffix: 'a1b2c3d4' });
-    const saved = JSON.parse(JSON.stringify(planned));
-    await planMeeting('Renamed', { ...saved, savedRoom: saved.room });
-    assert.deepEqual(drafts, Array(2).fill('https://meet.jit.si/ProjectReview-a1b2c3d4'));
-    assert.equal(saved.suffix, 'a1b2c3d4');
+test('Remember the last three distinct titles with the most recent first', () => {
+    const titles = ['Team', 'Project', 'Call'];
+    assert.deepEqual(recentTitles(' project ', titles), ['project', 'Team', 'Call']);
+    assert.deepEqual(recentTitles('New', titles), ['New', 'Team', 'Project']);
 });
 
 test('Follow the linked occurrence after its room and time change and reject invalid links', async t => {
@@ -173,4 +144,38 @@ test('Find a delayed recording across calendars and preserve the calendar of the
     duplicate = true;
     await assert.rejects(meetingEvent(recording, calendars), /несколько встреч/);
     assert.equal((await meetingEvent(recording, calendars.slice(0, 1))).calendarName, 'Personal');
+});
+
+test('Read only the requested invitation in an inactive tab and clean up after errors', async () => {
+    const listeners = new Set();
+    const signal = { addListener: fn => listeners.add(fn), removeListener: fn => listeners.delete(fn) };
+    let closed = 0;
+    let failed = false;
+    const meeting = { start: '2099-06-19T23:30', eventId: 'a'.repeat(32) };
+    globalThis.chrome = {
+        windows: { getLastFocused: async () => ({ id: 1 }) },
+        tabs: {
+            onUpdated: signal, onRemoved: signal,
+            create: async ({ active, url, windowId }) => {
+                assert.equal(active, false);
+                assert.equal(windowId, 1);
+                assert.equal(new URL(url).pathname, '/calendar/r/day/2099/6/19');
+                assert.equal(new URL(url).searchParams.get('authuser'), account.email);
+                return { id: 5 };
+            },
+            get: async () => ({ status: 'complete', url: 'https://calendar.google.com/calendar/' }),
+            remove: async id => { assert.equal(id, 5); closed++; }
+        },
+        scripting: { executeScript: async ({ target, args }) => {
+            assert.equal(target.tabId, 5);
+            assert.deepEqual(args, [meeting.eventId, account.email]);
+            if (failed) throw Error('No access');
+            return [{ result: 'https://calendar.app.google/example' }];
+        } }
+    };
+    assert.equal(await getInvitation(meeting, account.email), 'https://calendar.app.google/example');
+    failed = true;
+    await assert.rejects(getInvitation(meeting, account.email), /No access/);
+    assert.equal(closed, 2);
+    assert.equal(listeners.size, 0);
 });

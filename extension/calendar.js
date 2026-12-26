@@ -1,5 +1,5 @@
 import { t } from './language.js';
-import { googleAccount, googleToken } from './google.js';
+import { calendarWriteToken, googleToken } from './google.js';
 
 export const defaultTitle = t('Встреча в Jitsi');
 
@@ -21,22 +21,46 @@ export function roomLink(title, { start = '', suffix = '', includeDate = true } 
     return 'https://meet.jit.si/' + [name, includeDate ? start.slice(0, 10) : '', suffix].filter(Boolean).join('-');
 }
 
-export async function planMeeting(title = defaultTitle, options = {}) {
-    title = title.trim() || defaultTitle;
-    const { email } = await googleAccount();
+export function recentTitles(title, history) {
+    const clean = title.trim();
+    return [clean, ...history.filter(item => item.toLowerCase() !== clean.toLowerCase())].slice(0, 3);
+}
+
+export async function planMeeting(title, options) {
+    title = title.trim();
+    const start = new Date(options.start);
+    if (!title || !Number.isFinite(start.getTime()) || start.getTime() <= Date.now()) {
+        throw Error(t('Выбери время в будущем.'));
+    }
     const room = options.savedRoom || roomLink(title, options);
     if (!roomKey(room)) throw Error(t('У записи нет ссылки на комнату.'));
-    const params = new URLSearchParams({
-        action: 'TEMPLATE', authuser: email, text: title,
-        location: room, details: t('Присоединиться к встрече в Jitsi:') + '\n' + room
+    const { accountId, eventId } = options;
+    if (!/^[a-v0-9]{32}$/.test(eventId)) throw Error(t('Проверь данные встречи.'));
+    const token = await calendarWriteToken(accountId);
+    const event = {
+        id: eventId, summary: title, location: room,
+        description: t('Присоединиться к встрече в Jitsi:') + '\n' + room,
+        start: { dateTime: start.toISOString() },
+        end: { dateTime: new Date(start.getTime() + 90 * 60000).toISOString() },
+        guestsCanModify: false, guestsCanSeeOtherGuests: true
+    };
+    const path = eventsPath('primary');
+    const response = await fetch('https://www.googleapis.com/calendar/v3/' + path + '?sendUpdates=none', {
+        method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify(event), credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(20000)
     });
-    if (options.start) {
-        const start = new Date(options.start);
-        const compact = date => date.toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
-        params.set('dates', compact(start) + '/' + compact(new Date(start.getTime() + 90 * 60000)));
+    if (response.status === 401) await chrome.identity.removeCachedAuthToken({ token });
+    if (!response.ok && response.status !== 409) throw Error(t('Google Календарь HTTP') + ' ' + response.status);
+    // A retry after a lost response must resolve the original event.
+    const saved = response.status === 409
+        ? await calendarRequest(token, new URLSearchParams({ fields: eventFields }), path + '/' + eventId)
+        : await response.json();
+    if (saved.id !== eventId || saved.status === 'cancelled' || saved.location !== room ||
+        Date.parse(saved.start?.dateTime) !== start.getTime() || saved.summary !== title) {
+        throw Error(t('Проверь данные встречи.'));
     }
-    await chrome.tabs.create({ url: 'https://calendar.google.com/calendar/render?' + params });
-    return { room, title, start: options.start || '', suffix: options.suffix || '', includeDate: options.includeDate ?? Boolean(options.start) };
+    return { accountId, eventId, calendarId: 'primary', room, title, start: options.start,
+        suffix: options.suffix || '', includeDate: options.includeDate ?? true };
 }
 
 function roomKey(value) {
