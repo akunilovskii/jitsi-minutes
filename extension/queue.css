@@ -40,10 +40,14 @@ input[type=checkbox], input[type=radio] { width: 17px; height: 17px; margin: 0; 
 .fields label { min-width: 0 }
 .actions { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 14px }
 .actions output:not(:empty) { order: 1; width: 100%; margin: 0 }
-.duration { border: 0; padding: 0; margin: 0 0 14px; min-width: 0; font-size: 14px }
-.duration legend { padding: 0; margin-bottom: 5px; font-weight: 600 }
-.duration div { display: grid; grid-template-columns: repeat(auto-fit, minmax(98px, 1fr)); gap: 8px; max-width: 460px }
-.duration label { display: flex; gap: 7px; align-items: center; cursor: pointer; padding: 7px 10px; border: 1px solid #d5d5d9; border-radius: 9px }
+.duration { border: 0; padding: 0; margin: 0 0 12px; min-width: 0; font-size: 13px }
+.duration legend { float: left; padding: 0; margin-right: 12px; line-height: 26px; font-weight: 600 }
+.duration div { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; max-width: 240px }
+.duration label { display: flex; align-items: center; justify-content: center; gap: 5px; height: 26px; cursor: pointer; border: 1px solid #d5d5d9; border-radius: 7px }
+.duration input[type=radio] { width: 14px; height: 14px }
+@media (max-width: 480px) {
+    .duration legend { float: none; margin-right: 0 }
+}
 .duration label:has(:checked) { color: #a20d25; border-color: var(--red); background: #fff4f5; font-weight: 600 }
 .choices { flex-wrap: wrap; gap: 10px 24px; margin: 2px 0 16px; font-size: 14px }
 .choices label, summary { cursor: pointer }

@@ -72,7 +72,12 @@ function editTiming(event) {
     updatePreview();
 }
 meetingDate.oninput = meetingTime.oninput = editTiming;
-for (const input of durations) input.onchange = editTiming;
+for (const input of durations) {
+    input.onchange = event => {
+        localStorage.setItem('meetingDuration', input.value);
+        editTiming(event);
+    };
+}
 const randomSuffix = () => crypto.randomUUID().slice(0, 8);
 randomOption.onchange = () => {
     suffix = randomOption.checked ? randomSuffix() : '';
@@ -142,7 +147,8 @@ function restorePlan(meeting) {
     const localStart = meeting?.start || new Date(next.getTime() - next.getTimezoneOffset() * 60000).toISOString();
     meetingDate.value = localStart.slice(0, 10);
     meetingTime.value = localStart.slice(11, 16);
-    const selected = durations.find(input => Number(input.value) === meeting?.duration);
+    const preferred = Number(localStorage.getItem('meetingDuration') ?? meeting?.duration);
+    const selected = durations.find(input => Number(input.value) === preferred);
     (selected || durations.find(input => input.defaultChecked)).checked = true;
     dateOption.checked = meeting?.includeDate ?? Boolean(meeting?.start);
     suffix = meeting?.suffix || '';

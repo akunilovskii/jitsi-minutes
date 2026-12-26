@@ -71,6 +71,9 @@ test('Saved instructions and transcript survive a failed summary', async () => {
         await page.locator('#enableCalendars').click();
         await page.locator('#calendarFilter').waitFor();
         assert.equal(await page.locator('#calendarFilter option').count(), 2);
+        const duration = page.locator('input[name="duration"][value="30"]');
+        await duration.check();
+        assert.equal(await page.evaluate(() => localStorage.getItem('meetingDuration')), '30');
         const title = page.locator('#meetingTitle');
         await title.fill('План команды');
         const preview = page.locator('#roomLink');
@@ -95,6 +98,7 @@ test('Saved instructions and transcript survive a failed summary', async () => {
         assert.ok(created.description.includes(expected));
         assert.equal(Date.parse(created.start.dateTime), new Date('2099-06-19T23:30').getTime());
         assert.equal(created.summary, 'План команды');
+        assert.equal(Date.parse(created.end.dateTime) - Date.parse(created.start.dateTime), 30 * 60000);
         await page.evaluate(() => window.dispatchEvent(new Event('focus')));
         await page.waitForFunction(() => document.querySelector('#meetingTitle').value === 'План на май');
         assert.equal(await preview.textContent(), expected);
@@ -109,6 +113,7 @@ test('Saved instructions and transcript survive a failed summary', async () => {
             });
         });
         await page.reload();
+        assert.equal(await duration.isChecked(), true);
         assert.equal(await page.isChecked('#automatic'), false);
         await page.waitForFunction(() => document.querySelector('#meetingTitle').value === 'План на май');
         assert.equal(await preview.textContent(), expected);
