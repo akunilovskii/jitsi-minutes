@@ -260,7 +260,9 @@ async function schedule(retry) {
         if (!meeting?.eventId || meeting.accountId !== id) return;
         planStatus.textContent = t('Встреча создана. Получаю ссылку…');
         if (!meeting.invite) {
-            const invite = await getInvitation(meeting, account.email).catch(() => null);
+            const invite = await getInvitation(meeting, account.email, () => {
+                planStatus.textContent = t('Встреча создана. Повторно запрашиваю ссылку…');
+            }).catch(() => null);
             if (invite && lastMeeting()?.eventId === meeting.eventId) {
                 meeting.invite = invite;
                 saveMeeting(meeting);

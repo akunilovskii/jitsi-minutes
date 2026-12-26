@@ -150,8 +150,11 @@ test('Read only the requested invitation in an inactive tab and clean up after e
     const listeners = new Set();
     const signal = { addListener: fn => listeners.add(fn), removeListener: fn => listeners.delete(fn) };
     let closed = 0;
+    let redirected = false;
+    let delayed = 0;
+    let retries = 0;
     let failed = false;
-    const meeting = { start: '2099-06-19T23:30', eventId: 'a'.repeat(32) };
+    const meeting = { start: '2099-06-19T23:30-04:00', eventId: 'a'.repeat(32) };
     globalThis.chrome = {
         windows: { getLastFocused: async () => ({ id: 1 }) },
         tabs: {
@@ -168,14 +171,37 @@ test('Read only the requested invitation in an inactive tab and clean up after e
         },
         scripting: { executeScript: async ({ target, args }) => {
             assert.equal(target.tabId, 5);
-            assert.deepEqual(args, [meeting.eventId, account.email]);
+            assert.deepEqual(args, [meeting.eventId, account.email, meeting.eventId + '_20990620T033000Z']);
             if (failed) throw Error('No access');
+            if (redirected) {
+                redirected = false;
+                throw Error('Frame with ID 0 was removed.');
+            }
+            if (delayed > 0) {
+                delayed--;
+                return [{ result: null }];
+            }
             return [{ result: 'https://calendar.app.google/example' }];
         } }
     };
     assert.equal(await getInvitation(meeting, account.email), 'https://calendar.app.google/example');
+    assert.equal(closed, 1);
+    delayed = 1;
+    const onRetry = () => { retries++; };
+    assert.equal(await getInvitation(meeting, account.email, onRetry), 'https://calendar.app.google/example');
+    assert.equal(retries, 1);
+    assert.equal(closed, 3);
+    delayed = 3;
+    assert.equal(await getInvitation(meeting, account.email, onRetry), null);
+    assert.equal(retries, 2);
+    assert.equal(closed, 5);
+    delayed = 0;
+    redirected = true;
+    assert.equal(await getInvitation(meeting, account.email, onRetry), 'https://calendar.app.google/example');
+    assert.equal(retries, 3);
+    assert.equal(closed, 7);
     failed = true;
     await assert.rejects(getInvitation(meeting, account.email), /No access/);
-    assert.equal(closed, 2);
+    assert.equal(closed, 8);
     assert.equal(listeners.size, 0);
 });

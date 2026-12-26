@@ -8,6 +8,7 @@ const english = {
     "Разреши создание встреч в Google Календаре.": "Allow event creation in Google Calendar.",
     "Разреши доступ к сайту календаря для получения ссылки.": "Allow access to the Calendar website to get an invitation link.",
     "Создаю встречу…": "Creating event…",
+    "Встреча создана. Повторно запрашиваю ссылку…": "Event created. Retrying the invitation link…",
     "Встреча создана. Получаю ссылку…": "Event created. Getting the invitation link…",
     "Встреча создана. Отправь приглашение гостям.": "Event created. Share the invitation with your guests.",
     "Встреча создана. Ссылка пока недоступна. Повтори получение ссылки.": "Event created. The invitation is unavailable. Try getting the link again.",
