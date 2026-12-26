@@ -31,6 +31,22 @@ test('Saved instructions and transcript survive a failed summary', async () => {
         }));
         await room.goto('https://meet.jit.si/LanguageTest');
         await room.getByText('Записать', { exact: true }).waitFor();
+        const panel = room.locator('jitsi-probe');
+        assert.equal((await panel.boundingBox()).y, 0);
+        await room.evaluate(() => {
+            const toolbar = document.createElement('div');
+            toolbar.id = 'new-toolbox';
+            toolbar.innerHTML = '<div class="toolbox-content-items" style="display:flex"><button>Audio</button></div>';
+            document.body.append(toolbar);
+        });
+        await room.locator('#new-toolbox jitsi-probe[docked]').waitFor();
+        await room.locator('#grip').press('ArrowDown');
+        await room.locator('body > jitsi-probe').waitFor();
+        await room.locator('#grip').press('Enter');
+        await room.locator('#new-toolbox jitsi-probe[docked]').waitFor();
+        await room.locator('#new-toolbox').evaluate(node => node.remove());
+        await room.locator('body > jitsi-probe').waitFor();
+        assert.equal(await panel.count(), 1);
         await page.click('[data-lang=en]');
         await room.getByText('Record', { exact: true }).waitFor();
         await page.reload();
@@ -73,6 +89,8 @@ test('Saved instructions and transcript survive a failed summary', async () => {
         assert.equal(await page.locator('#calendarFilter option').count(), 2);
         const duration = page.locator('input[name="duration"][value="30"]');
         await duration.check();
+        assert.equal(await duration.evaluate(input => getComputedStyle(input.parentElement).borderWidth), '0px');
+        assert.equal(await duration.evaluate(input => getComputedStyle(input.parentElement).backgroundColor), 'rgba(0, 0, 0, 0)');
         assert.equal(await page.evaluate(() => localStorage.getItem('meetingDuration')), '30');
         const title = page.locator('#meetingTitle');
         await title.fill('План команды');

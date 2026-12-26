@@ -1,29 +1,78 @@
 (() => {
-    if (location.pathname === '/' || document.querySelector('jitsi-probe')) return;
+    if (location.pathname === '/' || location.pathname.startsWith('/static/') || document.querySelector('jitsi-probe')) return;
 
     const host = document.createElement('jitsi-probe');
-    host.style.cssText = 'position:fixed;top:65px;left:12px;z-index:2147483647';
     const root = host.attachShadow({ mode: 'open' });
     root.innerHTML = `
         <style>
-            section { background:#142237;color:#fff;padding:12px;border-radius:12px;
-                      font:14px/1.6 system-ui;box-shadow:0 4px 18px #0004 }
-            button { background:#abefda;color:#052b2a;border:0;border-radius:7px;
-                     padding:7px 12px;cursor:pointer;font-weight:600 }
-            output { display:block;max-height:50vh;overflow:auto;max-width:380px }
-            small { color:#becbdf }
-            #record { background:#fff;color:#142237 }
-            #record[aria-pressed=true] { background:#ad263d;color:white }
-            button:disabled { opacity:.55;cursor:default }
+            :host {
+                all: initial; position: fixed; top: 0; left: 12px; z-index: 2147483647;
+                display: block; width: max-content; max-width: calc(100vw - 8px);
+                color: #1a1c1b; font: 13px/1.4 "Segoe UI", system-ui, sans-serif;
+            }
+            :host([docked]) { position: relative; inset: auto; flex: none; margin-right: 8px; z-index: 1 }
+            * { box-sizing: border-box }
+            section, .details {
+                background: #fff; border: 1px solid #e5e4e1; border-radius: 12px;
+                box-shadow: 0 3px 16px #17182024;
+            }
+            section { padding: 5px; max-height: 100dvh; overflow: auto }
+            :host([docked]) section { overflow: visible; padding: 3px; box-shadow: none }
+            .controls { display: flex; align-items: center; gap: 5px }
+            button {
+                display: inline-flex; justify-content: center; align-items: center; gap: 6px;
+                padding: 6px 10px; min-height: 32px; border-radius: 8px; cursor: pointer;
+                border: 0; font: inherit; font-weight: 600; background: #f5f5f4; color: #393b41;
+            }
+            button:hover { background: #eae9e7 }
+            button:focus-visible { outline: 2px solid #a70a21; outline-offset: 1px }
+            #check::before {
+                content: ""; width: 18px; height: 16px; flex: none; --bar: linear-gradient(#ce142b 0 0);
+                background: var(--bar) 0 50% / 2px 6px, var(--bar) 4px 50% / 2px 12px,
+                    var(--bar) 8px 50% / 2px 16px, var(--bar) 12px 50% / 2px 10px,
+                    var(--bar) 16px 50% / 2px 5px;
+                background-repeat: no-repeat;
+            }
+            #record { background: #ce142b; color: white }
+            #record:hover { background: #ae091f }
+            #record::before { content: ""; flex: none; width: 9px; height: 9px; background: currentColor; border-radius: 50% }
+            #record[aria-pressed=true]::before { border-radius: 2px }
+            button:disabled { opacity: .58; cursor: default }
+            #grip {
+                padding: 0; flex: 0 0 18px; color: #98999f; background: none;
+                touch-action: none; user-select: none; cursor: grab;
+            }
+            #grip::before { content: ""; width: 12px; height: 18px; background: radial-gradient(circle, currentColor 1.3px, transparent 1.6px) 0 0 / 6px 6px }
+            #grip:hover { color: #393b41; background: #f5f5f4 }
+            #grip:active { cursor: grabbing }
+            .details { border: 0; box-shadow: none; max-width: min(360px, 92vw); overflow-wrap: anywhere }
+            .details:has(small[hidden] + output:empty) { display: none }
+            :host([docked]) .details { position: absolute; bottom: calc(100% + 8px); left: 0; width: 100%; padding: 0 5px 5px; box-shadow: 0 3px 16px #17182024 }
+            :host([docked]):host-context(#new-toolbox:not(.visible)) .details { visibility: hidden }
+            small, output { display: block; font-size: 12px; color: #52545c; padding: 6px 7px 2px }
+            small[hidden], output:empty { display: none }
+            section:has([aria-pressed=true]) small { color: #b91027; font-weight: 600 }
+            output { max-height: 32vh; overflow: auto; font-variant-numeric: tabular-nums }
+            output div { padding: 3px 0; border-top: 1px solid #eee }
+            @media (max-width: 420px) {
+                button { padding: 5px 6px; font-size: 12px }
+                #check::before { display: none }
+            }
         </style>
-        <section>
-            <button>Проверить звук</button>
-            <button id="record">Записать</button>
-            <br><small>Без записи</small>
-            <output></output>
+        <section aria-label="Jitsi Minutes">
+            <div class="controls">
+                <button id="grip" type="button"></button>
+                <button id="check" type="button">Проверить звук</button>
+                <button id="record" type="button" aria-pressed="false">Записать</button>
+            </div>
+            <div class="details">
+                <small role="status" hidden></small>
+                <output aria-live="off"></output>
+            </div>
         </section>`;
     document.body.append(host);
-    const button = root.querySelector('button');
+    const grip = root.querySelector('#grip');
+    const button = root.querySelector('#check');
     const output = root.querySelector('output');
     const meters = new Map();
     let context, timer;
@@ -51,14 +100,20 @@
         "Сначала войди в конференцию": "Join the meeting first",
         "Участники согласились на запись и обработку в OpenAI? Предупреди их сам, включая тех, кто присоединится позже.": "Has everyone agreed to recording and processing by OpenAI? Inform everyone, including anyone who joins later.",
         "Завершить запись": "Stop recording",
-        "🔴 Идёт запись": "🔴 Recording",
-        "Без записи": "Not recording"
+        "Идёт запись": "Recording",
+        "Перетащи панель. Двойной щелчок вернёт её на место.": "Drag to move. Double-click to reset."
     };
     let useEnglish = false;
     const label = value => useEnglish ? english[value] : value;
+    function updateGrip() {
+        grip.title = label('Перетащи панель. Двойной щелчок вернёт её на место.');
+        grip.setAttribute('aria-label', grip.title);
+    }
+    updateGrip();
     window.addEventListener('message', event => {
         if (event.source !== window || event.origin !== location.origin || event.data?.channel !== 'jitsi-minutes:language') return;
         useEnglish = event.data.language === 'en';
+        updateGrip();
         for (const element of [button, record, status]) {
             const key = Object.keys(english).find(key => element.textContent === key || element.textContent === english[key]);
             if (key) element.textContent = label(key);
@@ -71,6 +126,82 @@
     let lastRoster = '';
     let incomplete = false;
     const send = (type, fields = {}) => window.postMessage({ channel: 'jitsi-probe:write', type, ...fields }, location.origin);
+
+    // Jitsi remounts the toolbar and hides it when the pointer is idle.
+    const toolbarSelector = '#new-toolbox .toolbox-content-items';
+    let position;
+    let drag;
+    let toolbar;
+    const resize = new ResizeObserver(placePanel);
+    resize.observe(host);
+
+    function placePanel() {
+        const current = document.querySelector(toolbarSelector);
+        if (current !== toolbar) {
+            if (toolbar) resize.unobserve(toolbar);
+            toolbar = current;
+            if (toolbar) resize.observe(toolbar);
+        }
+        const controlsWidth = toolbar ? Array.from(toolbar.children).reduce((sum, node) =>
+            sum + (node === host || !node.offsetWidth ? 0 : node.offsetWidth + 12), 0) : 0;
+        const available = toolbar?.closest('.toolbox-content')?.clientWidth || innerWidth;
+        const dock = !position && started === null && !record.disabled && toolbar &&
+            controlsWidth > 0 && available >= controlsWidth + host.offsetWidth + 80;
+        if (dock) {
+            host.setAttribute('docked', '');
+            host.style.removeProperty('left');
+            host.style.removeProperty('top');
+            if (host.parentNode !== toolbar) toolbar.prepend(host);
+        } else {
+            host.removeAttribute('docked');
+            if (host.parentNode !== document.body) document.body.append(host);
+            host.style.left = Math.max(0, Math.min(position?.x ?? 12, innerWidth - host.offsetWidth)) + 'px';
+            host.style.top = Math.max(0, Math.min(position?.y ?? 0, innerHeight - host.offsetHeight)) + 'px';
+        }
+    }
+
+    grip.onpointerdown = event => {
+        if (event.button !== 0 || !event.isPrimary) return;
+        const rect = host.getBoundingClientRect();
+        drag = { id: event.pointerId, x: event.clientX, y: event.clientY, left: rect.left, top: rect.top };
+        grip.setPointerCapture(event.pointerId);
+    };
+    grip.onpointermove = event => {
+        if (event.pointerId !== drag?.id) return;
+        const dx = event.clientX - drag.x;
+        const dy = event.clientY - drag.y;
+        if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+        drag.moved = true;
+        position = { x: drag.left + dx, y: drag.top + dy };
+        placePanel();
+        // Reparenting from the toolbox releases pointer capture.
+        if (!grip.hasPointerCapture(event.pointerId)) grip.setPointerCapture(event.pointerId);
+    };
+    grip.onpointerup = grip.onpointercancel = () => { drag = null; };
+    grip.ondblclick = () => { position = null; placePanel(); };
+    grip.onkeydown = event => {
+        const steps = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+        const step = steps[event.key];
+        if (!step && !['Enter', ' '].includes(event.key)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const rect = host.getBoundingClientRect();
+        position = step ? { x: rect.left + step[0] * 12, y: rect.top + step[1] * 12 } : null;
+        placePanel();
+        grip.focus({ preventScroll: true });
+    };
+    window.addEventListener('resize', placePanel);
+    const layout = new MutationObserver(changes => {
+        if (!host.isConnected || (toolbar && !toolbar.isConnected) ||
+            changes.some(change => change.target === toolbar) ||
+            (!toolbar && document.querySelector(toolbarSelector))) placePanel();
+    });
+    layout.observe(document.body, { childList: true, subtree: true });
+    new MutationObserver(() => {
+        status.hidden = !status.textContent;
+        placePanel();
+    }).observe(status, { childList: true });
+    placePanel();
 
     function capture(track, name, owner, quiet) {
         const meter = meters.get(track);
@@ -243,7 +374,7 @@
         button.disabled = true;
         record.setAttribute('aria-pressed', 'true');
         record.textContent = label('Завершить запись');
-        status.textContent = label('🔴 Идёт запись');
+        status.textContent = label('Идёт запись');
         try { refresh(); } catch { fail(); }
     };
     window.addEventListener('beforeunload', event => {
